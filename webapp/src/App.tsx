@@ -18,7 +18,7 @@ const RESULT_LABEL: Record<string, [string, (v: number) => string]> = {
   peak_mode_hz: ['そのときのモード', (v) => `${v.toFixed(0)}Hz`],
   peak_height_m: ['波の高さ', (v) => `${(v * 1e6).toFixed(1)}µm`],
   wavelength_mm: ['波の間隔', (v) => `${v.toFixed(1)}mm`],
-  response_hz: ['水の揺れ', (v) => `${v.toFixed(1)}Hz`],
+  response_hz: ['水の揺れ(終わり)', (v) => `${v.toFixed(1)}Hz`],
   pair_angle_deg: ['2方向の角度', (v) => `${v.toFixed(0)}°`],
   mic_dropped_s: ['聞き逃し', (v) => `${v.toFixed(1)}秒`],
 }

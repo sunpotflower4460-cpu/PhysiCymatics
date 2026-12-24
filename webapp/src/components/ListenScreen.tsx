@@ -210,6 +210,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const begin = (fresh = false) => {
     const e = engine.current!; const c = live.current
     if (!run.current || run.current.saved) {
+      e.mark()
       const s = c.source
       run.current = { saved: false, best: null, changes: [], settings: {
         media: c.media, source: s, seed: c.seed,

@@ -69,6 +69,8 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       limiter = new BandLimiter(m.fs, m.fTop, win.stride); queue = [0]; depth = m.depth; lastInfo = 0
     } else if (m.type === 'drive') {
       sand?.setDrive(...m.xy)
+    } else if (m.type === 'mark') {
+      if (water) water.best = null
     } else if (m.type === 'feed') {
       const t0 = performance.now()
       if (sand) {

@@ -6,6 +6,8 @@ export type ToWorker =
   | { type: 'plate'; fs: number; count: number; seed: number; start: number; end: number; drive: [number, number]; lead: boolean }
   | { type: 'water'; fs: number; fTop: number; seed: number; depth: number }
   | { type: 'drive'; xy: [number, number] }
+  /** a new record begins on the same water: look for its own strongest moment */
+  | { type: 'mark' }
   | { type: 'feed'; id: number; samples: Float32Array; scale: number }
 
 export interface PlateInfo {
@@ -27,7 +29,7 @@ export interface WaterInfo {
   lambda_mm: number | null; responseHz: number | null
   /** two strongest directions and how much of the surface they carry */
   pairDeg: number | null; pairShare: number | null
-  /** the moment of highest rms height since the water was filled */
+  /** the moment of highest rms height since the record began */
   best: { t: number; max: number; lambda_mm: number; pairDeg: number; pairShare: number } | null
 }
 export interface WaterFrame {

@@ -149,6 +149,9 @@ export class ListenEngine {
       view: { id, t: 0, xy: plate ? new Float32Array(2 * c) : null, state: plate ? new Uint8Array(c) : null, light: null, size: 0, L: 0 } as View }
   }
 
+  /** Start looking for the strongest moment afresh. */
+  mark(): void { this.workers.forEach((w) => w.postMessage({ type: 'mark' } satisfies ToWorker)) }
+
   setDrive(xy: [number, number]): void {
     const r = Math.hypot(...xy); const k = r > PLATE_A ? PLATE_A / r : 1
     this.setup = { ...this.setup, drive: [xy[0] * k, xy[1] * k] }
