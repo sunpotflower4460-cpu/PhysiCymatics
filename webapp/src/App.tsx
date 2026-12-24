@@ -20,6 +20,7 @@ const RESULT_LABEL: Record<string, [string, (v: number) => string]> = {
   wavelength_mm: ['波の間隔', (v) => `${v.toFixed(1)}mm`],
   response_hz: ['水の揺れ(終わり)', (v) => `${v.toFixed(1)}Hz`],
   end_angle_deg: ['2方向の角度(終わり)', (v) => `${v.toFixed(0)}°`],
+  around_count: ['1周のくり返し(終わり)', (v) => (v ? `${v}回` : '同心円')],
   mic_dropped_s: ['聞き逃し', (v) => `${v.toFixed(1)}秒`],
 }
 
@@ -44,7 +45,7 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
             <div className="flex justify-between gap-2 text-sm"><span className="break-all">{r.summary}</span>
               <span className="text-[11px] font-mono text-[var(--text2)] shrink-0">{new Date(r.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>
             <div className="text-[11px] text-[var(--text2)] font-mono">
-              {r.tier} {TIER_TEXT[r.tier] ?? ''}{r.settings.media === 'water' && (r.settings.film ? '・膜あり' : '・膜なし')}・seed {r.settings.seed}{r.settings.continued_from_s !== undefined && `・${r.settings.continued_from_s.toFixed(1)}秒からの続き`}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
+              {r.tier} {TIER_TEXT[r.tier] ?? ''}{r.settings.media === 'water' && `${r.settings.dish_d_m ? `・丸い皿${(r.settings.dish_d_m * 100).toFixed(0)}cm` : '・壁なし'}${r.settings.film ? '・膜あり' : '・膜なし'}`}・seed {r.settings.seed}{r.settings.continued_from_s !== undefined && `・${r.settings.continued_from_s.toFixed(1)}秒からの続き`}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
               {Object.entries(r.result).filter(([k, v]) => v !== null && RESULT_LABEL[k] && !(k === 'mic_dropped_s' && !v)).map(([k, v]) => (
@@ -84,6 +85,7 @@ const DisciplineScreen = () => (
       <li>152Hzで砂が輪に集まる速さと濃さ：最初の検証実験（c002）と同じ条件にすると、ほぼ同じ値を再現（濃さ3.02倍、c002は3.03倍）。アプリでは、c002が仮定した「弱く跳ねた砂は止まる」という決まりを外しています。輪は同じ場所にできますが、濃さは約6倍、縁から落ちる砂は約44%（c002は24%）です。</li>
       <li>水が波立ち始める強さ：5つの高さの音で、既存の検証値（c003）と0.5%以内で一致。</li>
       <li>水の波の式：検証済みの計算（c005）と、誤差10万分の1未満で一致。</li>
+      <li>丸い皿の水：別に書いた参照計算（c008）と、細かい刻みで1億分の1未満、アプリの刻みと格子では1000分の1未満で一致。参照計算のほうは、近似を使わない解き方とも比べ、波が低いほど差が消えることを確かめました。</li>
     </ul>
     <p className="mt-2">これは「式を正しく解けている」ことの確認です。</p>
     <H>公表された実験と比べた結果</H>
@@ -91,6 +93,8 @@ const DisciplineScreen = () => (
       <li>薄いアルミの円板のいちばん低い音：測定値と約1%以内で一致（材料の硬さの値の幅も同じくらい）。銀の円板の2つの音の比：0.8%以内。</li>
       <li>水が波立ち始める強さ：理想のきれいな水の計算では、実験の1.9〜5.4分の1で波立ってしまい、弱すぎました。表面の薄い膜を入れると、測定値は計算の0.6〜1.7倍です（4つの研究・12点）。洗剤のような物質を入れた水の測定（6点）は0.3〜2.5倍で、合わないものがあります。</li>
       <li>比べて説明できなかった測定：ある研究の低い音（10〜35Hz・7点）は、膜なしの計算よりさらに4〜46分の1の強さで波立ったとしています。上の数には入れていません。</li>
+      <li>丸い皿の水が揺れる速さ：水のふちが壁に貼りつくとした計算は、2つの研究室で測った18の値と−3.4〜＋1.3%で一致。ふちが自由にすべるとした計算は7〜17%低く、合いませんでした。もう1つの研究（水より粘る液体・浅い皿）では4〜9%高く出て、合っていません。</li>
+      <li>丸い皿で波が弱まる速さ：測定は計算の1.1〜1.5倍。壁ぎわの摩擦が足りていません。皿の中で波立ち始める強さは、比べられる公表値が見つかっていません。</li>
       <li>波の弱まる速さ：薄い膜を入れた計算は、直接測った値と15%以内で一致（6点）。</li>
       <li>90Hzの水：実験と同じ、直角に交わる波になりました（種と見る広さを変えた5回とも）。40Hzは5回中4回でした。</li>
     </ul>
@@ -107,7 +111,10 @@ const DisciplineScreen = () => (
       <li>水面には、はじめから高さ0.1µmほどの不規則なさざ波を入れています（実物の水面にもある乱れの代わり）。波が見え始める時刻や、向きの決まり方はこれに左右されます。</li>
       <li>波の向きの組み合わせは、440Hzのような細かい波で正方形になることだけ確かめてあります。低い音では「未確定」と表示します。</li>
       <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（膜なしの60Hzでは強さと種により20秒〜2分ほど。膜ありでは30〜40秒の計算では起きていません）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
-      <li>水は壁のない正方形の繰り返しです。皿の縁の波、しぶき、浅い水の底の影響は含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
+      <li>丸い皿では、水のふちは壁に貼りついたまま動かないとしています。強く揺らすと実物のふちは動きます。水と壁の角度62°は、ガラスで測られた値を借りた仮定です。皿の内側はまっすぐ立った円筒とし、たわみや傾き、しぶきは入っていません。</li>
+      <li>丸い皿で勝つ形は、皿の大きさや水の量のわずかな違いで変わります。画面の形が、お手元の皿でもそのまま出るとは限りません。</li>
+      <li>水の式は、低い波を前提にした近似です。高い波では、いちばん高い点の値が1割ほど変わり得ます（揺れ全体の大きさは60Hzの例で1%以内）。</li>
+      <li>「壁のない広い水面」は、正方形の繰り返しです。皿の縁の波やしぶきは含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
     </ul>
     <H>もとの理論</H>
     <p className="text-[12px]">Kirchhoff–Love 板理論／Leissa NASA SP-160／Benjamin &amp; Ursell 1954／Kumar &amp; Tuckerman 1994／Zhang &amp; Viñals JFM 336 (1997)／Chen &amp; Viñals PRE 60, 559</p>

@@ -21,3 +21,5 @@ build() { # name, extra flags...
 build sand sand.c
 build water water.c
 build water64 water.c -DDOUBLE
+build dish dish.c
+build dish64 dish.c -DDOUBLE

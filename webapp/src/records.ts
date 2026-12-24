@@ -8,6 +8,8 @@ export interface RunSettings {
   media: Media; source: 'tone' | 'file' | 'mic'; source_name?: string
   hz?: number; level_n?: number; level_ms2?: number
   seed: number; count?: number; drive_m?: [number, number]; f_top_hz?: number; depth_m?: number; film?: boolean
+  /** diameter of the round dish [m] (absent: open water) and slope of the water at its wall */
+  dish_d_m?: number; wall_slope?: number
   /** physics time already on the clock when this record began */
   continued_from_s?: number
 }

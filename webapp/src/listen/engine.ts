@@ -14,6 +14,7 @@ import { PLATE_A } from './modalPlate'
 import type { FromWorker, Media, PlateInfo, ToWorker, WaterInfo } from './protocol'
 import { MicSource, type SoundSource } from './sources'
 import { spectrum } from './analysis'
+import type { DishModes } from './dish'
 
 export const FS = 48000
 const BLOCK = 480                       // 10 ms: the sand's own block length
@@ -22,6 +23,8 @@ export interface Setup {
   media: Media; seed: number
   count: number; drive: [number, number]
   fTop: number; depth: number; film: boolean
+  /** radius of a round dish [m]; 0 = open water without walls */
+  dish: number
 }
 export interface View {
   id: number; t: number
@@ -37,6 +40,8 @@ export interface Status {
   alive: number; count: number; flying: number
   peak: number; droppedS: number
   plate: PlateInfo | null; water: WaterInfo | null; broken: boolean
+  /** free oscillations of the round dish, once known */
+  modes: DishModes | null
   spectrum: Float32Array | null
 }
 
@@ -85,7 +90,7 @@ export class ListenEngine {
 
   private fresh(): Status {
     return { playing: false, t: 0, computed: 0, capacity: 0, muted: false, alive: this.setup.count, count: this.setup.count,
-      flying: 0, peak: 0, droppedS: 0, plate: null, water: null, broken: false, spectrum: null }
+      flying: 0, peak: 0, droppedS: 0, plate: null, water: null, modes: null, broken: false, spectrum: null }
   }
 
   async audio(): Promise<AudioContext> {
@@ -136,7 +141,7 @@ export class ListenEngine {
       const init: ToWorker = setup.media === 'plate'
         ? { type: 'plate', fs: FS, count: setup.count, seed: setup.seed, drive: setup.drive, lead: i === 0,
           start: Math.floor((setup.count * i) / n), end: Math.floor((setup.count * (i + 1)) / n) }
-        : { type: 'water', fs: FS, fTop: setup.fTop, seed: setup.seed, depth: setup.depth, film: setup.film }
+        : { type: 'water', fs: FS, fTop: setup.fTop, seed: setup.seed, depth: setup.depth, film: setup.film, dish: setup.dish }
       w.postMessage(init)
       // an empty feed returns the initial state so that it can be drawn
       w.postMessage({ type: 'feed', id: -1, samples: new Float32Array(0), scale: 0 } satisfies ToWorker)
@@ -237,7 +242,7 @@ export class ListenEngine {
       if (m.info) { this.status.plate = m.info; this.onInfo(m.t, m.info, null) }
     } else {
       p.view.light = m.light; p.view.size = m.size; p.view.L = m.L
-      if (m.info) { this.status.water = m.info; this.onInfo(m.t, null, m.info) }
+      if (m.info) { this.status.water = m.info; if (m.info.modes) this.status.modes = m.info.modes; this.onInfo(m.t, null, m.info) }
       if (m.broken) this.status.broken = true
     }
     if (--p.left > 0) return

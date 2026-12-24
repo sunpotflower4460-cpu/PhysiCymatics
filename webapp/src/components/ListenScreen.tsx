@@ -9,12 +9,15 @@ import { FS, ListenEngine, type Setup, type Status, type View } from '../listen/
 import { decodeFile, FileSource, MicSource, ToneSource } from '../listen/sources'
 import { PLATE_A, PLATE_MODES } from '../listen/modalPlate'
 import { drawPlate, drawSpectrum, drawWater, plateMap } from '../listen/draw'
-import { DEPTH, LEVEL0, type SourceKind } from '../listen/defaults'
+import { DEPTH, DISH0, LEVEL0, type SourceKind } from '../listen/defaults'
 import { FLAT_RMS, rippleK, WATER, windowFor } from '../listen/water'
 import { onsetAt, strongestForWater } from '../listen/analysis'
+import { dishOnset, dishTop, WALL_SLOPE } from '../listen/dish'
 import type { Media, PlateInfo, WaterInfo } from '../listen/protocol'
 import { addRecord, APP_VERSION, type RunRecord, type RunSettings } from '../records'
 
+/** round dishes offered, diameter in cm */
+const DISHES = [3, 4, 5, 8, 12]
 const BANDS = [70, 140, 280, 560, 1100]
 const COUNTS = [500, 2000, 5000, 10000]
 const F_MIN = 20
@@ -70,6 +73,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const [drive, setDrive] = useState<[number, number]>([0, 0])
   const [band, setBand] = useState(140)
   const [film, setFilm] = useState(true)              // false = ideally clean surface
+  const [dishes, setDishes] = useState(DISH0)
+  const dish = dishes[source]
   const [slow, setSlow] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [fileName, setFileName] = useState('')
@@ -79,8 +84,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const [st, setSt] = useState<Status | null>(null)
   const level = levels[media][source]
   const topFix = useRef<number | null>(null)          // tone window taken over from a record
-  const live = useRef({ media, source, hz, level, seed, count, drive, band, film })
-  live.current = { media, source, hz, level, seed, count, drive, band, film }
+  const live = useRef({ media, source, hz, level, seed, count, drive, band, film, dishes })
+  live.current = { media, source, hz, level, seed, count, drive, band, film, dishes }
   const showMapRef = useRef(showMap); showMapRef.current = showMap
 
   const paint = useCallback(() => {
@@ -95,8 +100,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
 
   const setupOf = (o: Partial<typeof live.current> = {}): Setup => {
     const c = { ...live.current, ...o }
-    return { media: c.media, seed: c.seed, count: c.count, drive: c.drive, depth: DEPTH, film: c.film,
-      fTop: c.source === 'tone' ? topFix.current ?? autoTop(c.hz) : c.band }
+    const R = c.dishes[c.source] / 200; const fTop = c.source === 'tone' ? topFix.current ?? autoTop(c.hz) : c.band
+    return { media: c.media, seed: c.seed, count: c.count, drive: c.drive, depth: DEPTH, film: c.film, dish: R,
+      fTop: R ? Math.min(fTop, dishTop(R)) : fTop }
   }
 
   /** Write the finished run into the record room (once, if anything ran). */
@@ -120,7 +126,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
       summary: `${pl ? '板と砂' : '水'}・${name}・${own.toFixed(1)}秒`, settings: r.settings, changes: r.changes,
       result: pl
         ? { physics_s: own, grains_left: s.alive, grains: s.count, peak_at_s: at, peak_mode_hz: m?.f_hz ?? null, peak_mode_rms_m: m?.rms_m ?? null, mic_dropped_s: dropped }
-        : { physics_s: own, peak_at_s: at, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: moving?.responseHz ?? null, end_angle_deg: moving?.pairDeg ?? null, end_angle_share: moving?.pairShare ?? null, end_angle_settled: moving && settled(moving) ? 1 : 0, long_waves_from_s: live2?.longFrom ?? null, broken: s.broken ? 1 : 0, mic_dropped_s: dropped },
+        : { physics_s: own, peak_at_s: at, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: moving?.responseHz ?? null, end_angle_deg: moving?.pairDeg ?? null, end_angle_share: moving?.pairShare ?? null, around_count: moving?.around?.m ?? null, around_share: moving?.around?.share ?? null, end_angle_settled: moving && !moving.around && settled(moving) ? 1 : 0, long_waves_from_s: live2?.longFrom ?? null, broken: s.broken ? 1 : 0, mic_dropped_s: dropped },
     })
     if (!ok) setNote('記録を端末に保存できませんでした（保存領域がありません）')
   }, [])
@@ -227,7 +233,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
         // the state was carried over from an earlier run: not a fresh start
         ...(e.status.computed > 0 && !fresh ? { continued_from_s: e.status.computed } : {}),
         ...(s === 'tone' ? { hz: c.hz } : s === 'file' ? { source_name: fileRef.current?.name } : {}),
-        ...(c.media === 'plate' ? { level_n: c.level, count: c.count, drive_m: c.drive } : { level_ms2: c.level, f_top_hz: e.setup.fTop, depth_m: DEPTH, film: c.film }),
+        ...(c.media === 'plate' ? { level_n: c.level, count: c.count, drive_m: c.drive } : { level_ms2: c.level, f_top_hz: e.setup.fTop, depth_m: DEPTH, film: c.film, ...(c.dishes[s] ? { dish_d_m: c.dishes[s] / 100, wall_slope: WALL_SLOPE } : {}) }),
       } }
     }
   }
@@ -295,7 +301,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
       waterTimer.current = window.setTimeout(() => {
         const e = engine.current
         if (!e || live.current.media !== 'water') return
-        if (v > e.setup.fTop * 1.02 || v < e.setup.fTop * 0.8) {
+        const cap = e.setup.dish ? dishTop(e.setup.dish) : Infinity          // the dish cannot be refitted beyond
+        if ((v > e.setup.fTop * 1.02 && e.setup.fTop < cap) || v < e.setup.fTop * 0.8) {
           const playing = e.status.playing
           topFix.current = null; restart(); if (playing) begin(true)
           setNote('音の高さに合わせて、見る範囲を変え、水を張り直しました')
@@ -355,7 +362,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     topFix.current = p.source === 'tone' ? p.f_top_hz ?? null : null
     const o: Partial<typeof live.current> = { media: p.media, source: p.source, seed: p.seed, level: lv }
     if (p.hz) { setHz(p.hz); setHzText(p.hz.toFixed(1)); o.hz = p.hz }
-    if (p.media === 'water') { o.film = p.film ?? false; setFilm(o.film) }   // records before the film existed: clean
+    if (p.media === 'water') { o.film = p.film ?? false; setFilm(o.film); o.dishes = { ...live.current.dishes, [p.source]: Math.round((p.dish_d_m ?? 0) * 100) }; setDishes(o.dishes) }   // records before the film existed: clean
     if (p.count) { setCount(p.count); o.count = p.count }
     if (p.drive_m) { setDrive(p.drive_m); o.drive = p.drive_m }
     if (p.f_top_hz && p.source !== 'tone') { setBand(p.f_top_hz); o.band = p.f_top_hz }
@@ -371,6 +378,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const win = windowFor(engine.current?.setup.media === 'water' ? engine.current.setup.fTop : fTop, FS)
   const strongest = media === 'water' && st?.spectrum && st.peak > 0 && playing
     ? strongestForWater(st.spectrum, FS, level, DEPTH, film) : null
+  const inDish = media === 'water' && dish > 0
   const w = st?.water ?? null
   const top = st?.plate?.modes[0]
   const plateRms = st?.plate ? Math.max(...st.plate.rms) : 0
@@ -389,6 +397,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   } else if (w && st && st.t > 0) {
     if (w.rms > FLAT_RMS) {
       lines.push(`波の高さ ${len(w.max)}・間隔 ${w.lambda_mm?.toFixed(1) ?? '–'}mm${w.responseHz ? `・揺れ ${w.responseHz.toFixed(1)}Hz` : ''}`)
+      if (w.around) {
+        lines.push(`模様: 未確定（いまは${w.around.m ? `1周に${w.around.m}回くり返す形` : '同心円'}が揺れの${Math.round(w.around.share * 100)}%。皿の大きさや水の量が少し違うだけでも変わります）`)
+      }
       if (w.pairDeg !== null && w.pairShare !== null) {
         lines.push(!settled(w) ? `波の向きの組み合わせ: 未確定（${w.pairShare > 0.6 ? `いまは${w.pairDeg.toFixed(0)}°の2方向が${Math.round(w.pairShare * 100)}%。` : 'まだばらばらです。'}時間・種・見る広さで変わります）`
           : `強い波が2方向（${w.pairDeg.toFixed(0)}°で交差・全体の${Math.round(w.pairShare * 100)}%・${w.steadyS.toFixed(0)}秒つづいている）`)
@@ -401,9 +412,10 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   if (w && media === 'water' && w.longFrom !== null) warn.push(`${w.longFrom.toFixed(0)}秒から長い波が育っています（いま全体の${Math.round(w.longShare * 100)}%）。見る範囲に数個しか入らない波で、どれが育つかは枠の大きさに左右されます。ここから先の形は信頼できません。水を張り直すと最初から見られます`)
   if (media === 'plate' && plateRms > 3.5e-4) warn.push('板のたわみが板厚の半分を超えています。小さなたわみを前提とする式の目安を外れています')
   if (st && st.peak >= 0.99 && source !== 'tone') warn.push('音が最大値に張り付いています（音割れ）')
-  if (st && st.droppedS > 0) warn.push(`計算が追いつかず、マイク音を合計${st.droppedS.toFixed(1)}秒ぶん聞き逃しました。${media === 'plate' ? '砂の粒を減らす' : '「見る広さ」を広いほうにする'}と追いつきやすくなります`)
+  if (st && st.droppedS > 0) warn.push(`計算が追いつかず、マイク音を合計${st.droppedS.toFixed(1)}秒ぶん聞き逃しました。${media === 'plate' ? '砂の粒を減らす' : dish ? '小さい皿にする' : '「見る広さ」を広いほうにする'}と追いつきやすくなります`)
   if (st?.muted && !slow && media === 'plate' && playing && source !== 'mic' && st.capacity < 1) warn.push('砂の粒の数を減らすと、音が戻りやすくなります')
-  const thr = media === 'water' && source === 'tone' ? onsetAt(hz, DEPTH, film) : 0
+  const thr = media === 'water' && source === 'tone' ? (!dish ? onsetAt(hz, DEPTH, film) : st?.modes && hz <= dishTop(dish / 200) ? dishOnset(st.modes, hz) : 0) : 0
+  if (inDish && (source === 'tone' ? hz : band) > dishTop(dish / 200)) warn.push(`直径${dish}cmの皿で計算できるのは${dishTop(dish / 200)}Hzまでです。それより高い音は水に届きません。小さい皿か「壁のない広い水面」を選んでください`)
   const speed = st && st.capacity > 0 && playing
     ? (slow && media === 'water' ? 'スロー ×1/20（消音）' : source === 'mic' ? (st.capacity < 1.05 ? `計算が追いついていません（速さ×${st.capacity.toFixed(2)}）` : '実時間') : st.muted ? (st.capacity < 1 ? `計算が追いつかないため消音・速さ×${st.capacity.toFixed(2)}` : '計算に余裕がないため消音・実時間') : '実時間') : ''
 
@@ -425,7 +437,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
           </button>
         )}
         <div className="absolute top-2 left-2 px-1.5 rounded bg-black/55 text-[11px] font-mono text-[var(--text)] pointer-events-none">
-          {media === 'plate' ? '鋼の円板 直径24cm・厚さ1mm' : `水面 ${(win.L * 1000).toFixed(0)}mm四方・水深20mm`}
+          {media === 'plate' ? '鋼の円板 直径24cm・厚さ1mm' : dish ? `丸い皿 直径${dish}cm・水深20mm` : `水面 ${(win.L * 1000).toFixed(0)}mm四方・水深20mm`}
         </div>
         <div className="absolute top-2 right-2 px-1.5 rounded bg-black/55 text-[11px] font-mono text-right pointer-events-none">
           {playing && source === 'mic' && <div className="text-[var(--ok)]">LIVE マイク</div>}
@@ -501,7 +513,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
             onChange={(e) => putLevel(lerpLog(+e.target.value, LEVEL_RANGE[media]))} className="w-full h-8 accent-[var(--signal)]" />
           {thr > 0 && (
             <div className="text-[12px] text-[var(--text2)] font-ui">
-              {hz.toFixed(0)}Hzで波が立ち始める強さは {sig(thr)} m/s²。いまは{(level / thr).toFixed(1)}倍（皿の動き {len(level / (2 * Math.PI * hz) ** 2)}）
+              {hz.toFixed(0)}Hzで{inDish ? '、ふちの波とは別に水面全体が波立ち' : '波が立ち'}始める強さは {sig(thr)} m/s²。いまは{(level / thr).toFixed(1)}倍（皿の動き {len(level / (2 * Math.PI * hz) ** 2)}）
             </div>
           )}
           {strongest && source !== 'tone' && (
@@ -542,6 +554,14 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
               スローモーションで見る（20分の1・消音）
             </label>
             <div className="flex items-center justify-between gap-2">
+              <label htmlFor="dish">入れ物</label>
+              <select id="dish" value={dish} onChange={(e) => { const v = { ...dishes, [source]: +e.target.value }; setDishes(v); restart({ dishes: v }); if (playing) begin(true) }}
+                className="min-h-[40px] bg-[var(--void)] border border-[var(--hair)] rounded px-2 text-[var(--text)] text-[14px]">
+                {[...new Set([...DISHES, dish])].filter((d) => d > 0).sort((a, b) => a - b).map((d) => <option key={d} value={d}>丸い皿 直径{d}cm（{dishTop(d / 200)}Hzまで）</option>)}
+                <option value={0}>壁のない広い水面</option>
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-2">
               <label htmlFor="film">水の表面</label>
               <select id="film" value={film ? 1 : 0} onChange={(e) => { const v = e.target.value === '1'; setFilm(v); restart({ film: v }); if (playing) begin(true) }}
                 className="min-h-[40px] bg-[var(--void)] border border-[var(--hair)] rounded px-2 text-[var(--text)] text-[14px]">
@@ -554,16 +574,16 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
             </div>
             {source !== 'tone' && (
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="bd">見る広さと、計算する音の高さ</label>
+                <label htmlFor="bd">{dish ? '' : '見る広さと、'}計算する音の高さ</label>
                 <select id="bd" value={band} onChange={(e) => { const b = +e.target.value; setBand(b); restart({ band: b }); if (playing) begin(true) }}
                   className="min-h-[40px] bg-[var(--void)] border border-[var(--hair)] rounded px-2 text-[var(--text)] text-[14px]">
-                  {[...new Set([...BANDS, band])].sort((a, b) => a - b).map((b) => <option key={b} value={b}>{(windowFor(b, FS).L * 1000).toFixed(0)}mm・{b}Hzまで</option>)}
+                  {[...new Set([...BANDS, band])].sort((a, b) => a - b).map((b) => <option key={b} value={b}>{dish ? '' : `${(windowFor(b, FS).L * 1000).toFixed(0)}mm・`}{b}Hzまで</option>)}
                 </select>
               </div>
             )}
             <div className="leading-relaxed">
               {source === 'tone' ? 'この高さの音で' : `計算する範囲のいちばん高い音（${band}Hz）で`}育つはずの波の間隔（理論）: {((2000 * Math.PI) / rippleK(source === 'tone' ? hz : band)).toFixed(1)}mm。
-              画像は、真上からの光が水面で曲がって皿の底に作る明暗です。壁のない水面なので、実物の皿で縁から出る弱い波は現れません。
+              画像は、真上からの光が水面で曲がって皿の底に作る明暗です。{dish ? '水のふちは壁に貼りついて動かないとして計算し、ふちの盛り上がりから出る波も入っています。大きい皿や高い音ほど、計算に時間がかかります。' : '壁のない水面なので、実物の皿で縁から出る弱い波は現れません。'}
             </div>
           </div>
         )}

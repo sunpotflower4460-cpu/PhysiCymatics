@@ -56,13 +56,14 @@ export function drawWater(cv: HTMLCanvasElement, v: View | null): void {
   const l = lightCanvas.getContext('2d')!; const im = l.createImageData(M, M)
   for (let i = 0; i < M * M; i++) {
     const e = Math.min(3, v.light[i])
+    if (e < 0) { im.data[i * 4 + 3] = 0; continue }             // outside a round dish
     // linear light -> sRGB; three times the flat-water light is white
     const s = 255 * Math.pow(Math.min(1, e / 3), 1 / 2.2)
     im.data[i * 4] = s * 0.62; im.data[i * 4 + 1] = s * 0.93; im.data[i * 4 + 2] = s; im.data[i * 4 + 3] = 255
   }
   l.putImageData(im, 0, 0)
   c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'
-  c.drawImage(lightCanvas, 0, 0, S, S)
+  c.clearRect(0, 0, S, S); c.drawImage(lightCanvas, 0, 0, S, S)
 }
 
 export function drawSpectrum(cv: HTMLCanvasElement, spec: Float32Array | null, fs: number, marks: number[]): void {

@@ -1,10 +1,11 @@
 // protocol.ts — messages between the listening engine and its physics workers.
 // PUT-IN / EMERGED : nothing (data shapes). CLAIM-TIER : none. FLOORS : none.
+import type { DishModes } from './dish'
 export type Media = 'plate' | 'water'
 
 export type ToWorker =
   | { type: 'plate'; fs: number; count: number; seed: number; start: number; end: number; drive: [number, number]; lead: boolean }
-  | { type: 'water'; fs: number; fTop: number; seed: number; depth: number; film: boolean }
+  | { type: 'water'; fs: number; fTop: number; seed: number; depth: number; film: boolean; dish: number }
   | { type: 'drive'; xy: [number, number] }
   /** a new record begins on the same water: look for its own strongest moment */
   | { type: 'mark' }
@@ -37,6 +38,10 @@ export interface WaterInfo {
   longShare: number
   /** when they first held over 20 %, since the water was filled [s] */
   longFrom: number | null
+  /** round dish only: repeat count around the dish with the largest share */
+  around: { m: number; share: number } | null
+  /** round dish only, once: its free oscillations */
+  modes?: DishModes
 }
 export interface WaterFrame {
   type: 'frame'; media: 'water'; id: number; t: number
