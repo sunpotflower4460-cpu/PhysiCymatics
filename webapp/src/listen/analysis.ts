@@ -4,6 +4,7 @@
 // EMERGED    : nothing. CLAIM-TIER : measured.
 // FLOORS     : single-tone thresholds; mixtures of tones can start earlier/later.
 import { thresholdAt } from '../physics/faraday'
+import { filmFactor } from './water'
 
 /** In-place radix-2 FFT (power-of-two length). */
 export function fft(re: Float64Array, im: Float64Array): void {
@@ -38,15 +39,20 @@ export function spectrum(x: Float32Array, fs: number): Float32Array {
   return out
 }
 
+/** Shaking [m/s^2] at which ripples start: c003 for clean water, raised by the
+ *  film's extra friction when it is there (judge: oracles/c007_real_world). */
+export const onsetAt = (f: number, depth: number, film: boolean) =>
+  thresholdAt(f, depth).a_c_ms2 * (film ? filmFactor(f, depth) : 1)
+
 /** The component of the sound that is furthest above (or closest to) the
  *  measured onset of ripples (c003), as amplitude / threshold. */
-export function strongestForWater(spec: Float32Array, fs: number, scale: number, depth: number): { hz: number; ratio: number } | null {
+export function strongestForWater(spec: Float32Array, fs: number, scale: number, depth: number, film: boolean): { hz: number; ratio: number } | null {
   const n = spec.length * 2; let best = 0; let hz = 0
   for (let i = 2; i < spec.length; i++) {
     const f = (i * fs) / n
     if (f < 15 || f > 2000) continue
     if (spec[i] < spec[i - 1] || (i + 1 < spec.length && spec[i] < spec[i + 1])) continue
-    const r = (spec[i] * scale) / thresholdAt(f, depth).a_c_ms2
+    const r = (spec[i] * scale) / onsetAt(f, depth, film)
     if (r > best) { best = r; hz = f }
   }
   return best > 0 ? { hz, ratio: best } : null

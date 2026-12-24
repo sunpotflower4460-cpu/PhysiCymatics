@@ -18,6 +18,18 @@ export const omegaOf = (k: number) => Math.sqrt(WATER.g * k + (WATER.sigma / WAT
 export const bottomLoss = (k: number, d?: number) =>
   d && k > 0 ? (k * Math.sqrt(WATER.nu * omegaOf(k) / 2)) / Math.sinh(Math.min(700, 2 * k * d)) : 0
 
+/** Amplitude decay rate [1/s] from the Stokes layer under a surface that cannot
+ *  stretch, (k/2) sqrt(nu w/2) coth kd: the thin film of dirt that ordinary water carries.
+ *  Judge: published measurements in oracles/c007_real_world. */
+export const filmLoss = (k: number, d = Infinity) =>
+  (k > 0 ? ((k / 2) * Math.sqrt((WATER.nu * omegaOf(k)) / 2)) / Math.tanh(k * d) : 0)
+
+/** How much harder a dish must be shaken at f [Hz] when the film is there. */
+export const filmFactor = (f: number, depth: number) => {
+  const k = rippleK(f); const c = 2 * WATER.nu * k * k + bottomLoss(k, depth)
+  return (c + filmLoss(k, depth)) / c
+}
+
 /** Angle between two wave directions, 0..90 deg. */
 export const pairAngle = (a: number, b: number) => { const d = Math.abs(a - b); return Math.min(d, 180 - d) }
 
@@ -32,6 +44,8 @@ export interface WaterOptions {
   linSlope?: number; maxSlope?: number
   /** liquid depth [m]: adds the friction at the dish floor (c003). Default: none. */
   depth?: number
+  /** add the friction of a surface film. Default: ideally clean water. */
+  film?: boolean
 }
 
 export class WaterSurface {
@@ -46,7 +60,7 @@ export class WaterSurface {
   private readonly linSlope: number; private readonly maxSlope: number
   private readonly rng: () => number
   private readonly kick: Float64Array      // equilibrium rms of |h_k| (spectrum units)
-  private readonly decay: Float64Array     // 2 nu k^2
+  private readonly decay: Float64Array     // 2 nu k^2 + floor + film
   private readonly ambient: number
   private readonly kickEvery: number       // steps between ambient refreshes (~20 ms)
   private sinceKick = 0
@@ -70,7 +84,7 @@ export class WaterSurface {
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const i = a * N + b
       const kv = Math.hypot(kx(a), kx(b)); const w = omegaOf(kv)
-      const loss = 2 * WATER.nu * kv * kv + bottomLoss(kv, o.depth)
+      const loss = 2 * WATER.nu * kv * kv + bottomLoss(kv, o.depth) + (o.film ? filmLoss(kv, o.depth) : 0)
       T[o0 + i] = kx(b)
       for (const [j, h] of [[1, dt / 2], [4, dt]]) {
         const e = Math.exp(-loss * h)

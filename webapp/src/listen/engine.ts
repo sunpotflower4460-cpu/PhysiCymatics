@@ -21,7 +21,7 @@ const BLOCK = 480                       // 10 ms: the sand's own block length
 export interface Setup {
   media: Media; seed: number
   count: number; drive: [number, number]
-  fTop: number; depth: number
+  fTop: number; depth: number; film: boolean
 }
 export interface View {
   id: number; t: number
@@ -136,7 +136,7 @@ export class ListenEngine {
       const init: ToWorker = setup.media === 'plate'
         ? { type: 'plate', fs: FS, count: setup.count, seed: setup.seed, drive: setup.drive, lead: i === 0,
           start: Math.floor((setup.count * i) / n), end: Math.floor((setup.count * (i + 1)) / n) }
-        : { type: 'water', fs: FS, fTop: setup.fTop, seed: setup.seed, depth: setup.depth }
+        : { type: 'water', fs: FS, fTop: setup.fTop, seed: setup.seed, depth: setup.depth, film: setup.film }
       w.postMessage(init)
       // an empty feed returns the initial state so that it can be drawn
       w.postMessage({ type: 'feed', id: -1, samples: new Float32Array(0), scale: 0 } satisfies ToWorker)

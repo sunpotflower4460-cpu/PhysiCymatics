@@ -64,7 +64,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       sand = null
       const win = windowFor(m.fTop, m.fs)
       const o = { L: win.L, dt: (2 * win.stride) / m.fs, seed: m.seed }
-      water = new WaterSurface({ ...o, N: WATER_N, ambient: 1e-7, depth: m.depth })
+      water = new WaterSurface({ ...o, N: WATER_N, ambient: 1e-7, depth: m.depth, film: m.film })
       fine = new WaterSurface({ ...o, N: 2 * WATER_N })
       limiter = new BandLimiter(m.fs, m.fTop, win.stride); queue = [0]; depth = m.depth; lastInfo = 0
     } else if (m.type === 'drive') {

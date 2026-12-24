@@ -105,7 +105,7 @@ describe('water equations', () => {
   })
   it('the first setting a user meets shows its ripples for 30 s before long waves take over', () => {
     const f = 60; const win = windowFor(f, 48000); const dt = (2 * win.stride) / 48000
-    const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12345, ambient: 1e-7, depth: DEPTH })
+    const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12345, ambient: 1e-7, depth: DEPTH, film: true })
     const b = new BandLimiter(48000, f, win.stride); let q = [0]; const src = new ToneSource(48000, f)
     let worst = 0
     for (let s = 0; s < 30 * 60; s++) {                          // fed exactly as the app feeds it

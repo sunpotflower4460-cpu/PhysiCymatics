@@ -44,7 +44,7 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
             <div className="flex justify-between gap-2 text-sm"><span className="break-all">{r.summary}</span>
               <span className="text-[11px] font-mono text-[var(--text2)] shrink-0">{new Date(r.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>
             <div className="text-[11px] text-[var(--text2)] font-mono">
-              {r.tier} {TIER_TEXT[r.tier] ?? ''}・seed {r.settings.seed}{r.settings.continued_from_s !== undefined && `・${r.settings.continued_from_s.toFixed(1)}秒からの続き`}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
+              {r.tier} {TIER_TEXT[r.tier] ?? ''}{r.settings.media === 'water' && (r.settings.film ? '・膜あり' : '・膜なし')}・seed {r.settings.seed}{r.settings.continued_from_s !== undefined && `・${r.settings.continued_from_s.toFixed(1)}秒からの続き`}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
               {Object.entries(r.result).filter(([k, v]) => v !== null && RESULT_LABEL[k] && !(k === 'mic_dropped_s' && !v)).map(([k, v]) => (
@@ -85,18 +85,26 @@ const DisciplineScreen = () => (
       <li>水が波立ち始める強さ：5つの高さの音で、既存の検証値（c003）と0.5%以内で一致。</li>
       <li>水の波の式：検証済みの計算（c005）と、誤差10万分の1未満で一致。</li>
     </ul>
-    <p className="mt-2">これは「式を正しく解けている」ことの確認です。実物の皿や板で測った値との比較は、まだこれからです。</p>
+    <p className="mt-2">これは「式を正しく解けている」ことの確認です。</p>
+    <H>公表された実験と比べた結果</H>
+    <ul className="list-disc pl-5 space-y-1">
+      <li>薄いアルミの円板のいちばん低い音：測定値との差0.3%以内。銀の円板の2つの音の比：0.8%以内。</li>
+      <li>水が波立ち始める強さ：理想のきれいな水の計算では、実験の1.9〜5.4分の1で波立ってしまい、弱すぎました。表面の薄い膜を入れると、測定値は計算の0.5〜1.3倍です（4つの研究・12点）。</li>
+      <li>90Hzの水：実験と同じ、直角に交わる波になりました（種と見る広さを変えた5回とも）。40Hzは広さによって変わり、確かめられていません。</li>
+    </ul>
+    <p className="mt-2">比べたのは他の研究者の測定です。このアプリの大きさの板や、ご自分の皿・スピーカーで測った値との比較は、まだこれからです。</p>
     <H>まだ本物と違うところ（正直な床）</H>
     <ul className="list-disc pl-5 space-y-1">
       <li>「音が押す力」「皿を揺らす強さ」はつまみで決める設定値です。スピーカーごとの実測ではありません。</li>
-      <li>板の響きの長さ（減衰 ζ={PLATE_ZETA}）は未測定の仮の値です。</li>
+      <li>板の響きの長さ（減衰 ζ={PLATE_ZETA}）は未測定の仮の値です。公表された裸の金属円板の値（0.00005〜0.0006）より大きめです。</li>
       <li>砂は点として扱い、反発係数0.75・横すべり係数0.8は仮定です。粒どうしの衝突、転がり、空気の流れ、砂の重さで板が変わる効果は入っていません。</li>
       <li>研究中の計算では、転がる球は細長い粒と違う集まり方をしました。砂の形の影響はまだ確定していません。</li>
       <li>強く押すと砂の一部は中央にも残ります。使っている砂の式の性質で、実物で同じになるかは未確認です。</li>
       <li>板の振動は4.6kHzまでのモードで計算しています。板全体が動く分は含みません。</li>
+      <li>「ふつうの水」の膜は、まったく伸び縮みしない極限の式です。実物は汚れの量で変わり、波立つ強さは2倍ほどずれることがあります。</li>
       <li>水面には、はじめから高さ0.1µmほどの不規則なさざ波を入れています（実物の水面にもある乱れの代わり）。波が見え始める時刻や、向きの決まり方はこれに左右されます。</li>
       <li>波の向きの組み合わせは、440Hzのような細かい波で正方形になることだけ確かめてあります。低い音では「未確定」と表示します。</li>
-      <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（60Hzでは強さと種により20秒〜2分ほど）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
+      <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（膜なしの60Hzでは強さと種により20秒〜2分ほど。膜ありでは30〜40秒の計算では起きていません）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
       <li>水は壁のない正方形の繰り返しです。皿の縁の波、しぶき、浅い水の底の影響は含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
     </ul>
     <H>もとの理論</H>

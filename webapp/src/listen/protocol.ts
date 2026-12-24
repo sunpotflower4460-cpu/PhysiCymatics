@@ -4,7 +4,7 @@ export type Media = 'plate' | 'water'
 
 export type ToWorker =
   | { type: 'plate'; fs: number; count: number; seed: number; start: number; end: number; drive: [number, number]; lead: boolean }
-  | { type: 'water'; fs: number; fTop: number; seed: number; depth: number }
+  | { type: 'water'; fs: number; fTop: number; seed: number; depth: number; film: boolean }
   | { type: 'drive'; xy: [number, number] }
   /** a new record begins on the same water: look for its own strongest moment */
   | { type: 'mark' }

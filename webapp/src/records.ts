@@ -7,7 +7,7 @@ import type { Media } from './listen/protocol'
 export interface RunSettings {
   media: Media; source: 'tone' | 'file' | 'mic'; source_name?: string
   hz?: number; level_n?: number; level_ms2?: number
-  seed: number; count?: number; drive_m?: [number, number]; f_top_hz?: number; depth_m?: number
+  seed: number; count?: number; drive_m?: [number, number]; f_top_hz?: number; depth_m?: number; film?: boolean
   /** physics time already on the clock when this record began */
   continued_from_s?: number
 }

@@ -11,8 +11,7 @@ import { PLATE_A, PLATE_MODES } from '../listen/modalPlate'
 import { drawPlate, drawSpectrum, drawWater, plateMap } from '../listen/draw'
 import { DEPTH, LEVEL0, type SourceKind } from '../listen/defaults'
 import { FLAT_RMS, rippleK, WATER, windowFor } from '../listen/water'
-import { strongestForWater } from '../listen/analysis'
-import { thresholdAt } from '../physics/faraday'
+import { onsetAt, strongestForWater } from '../listen/analysis'
 import type { Media, PlateInfo, WaterInfo } from '../listen/protocol'
 import { addRecord, APP_VERSION, type RunRecord, type RunSettings } from '../records'
 
@@ -70,6 +69,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const [seed, setSeed] = useState(12345)
   const [drive, setDrive] = useState<[number, number]>([0, 0])
   const [band, setBand] = useState(140)
+  const [film, setFilm] = useState(true)              // false = ideally clean surface
   const [slow, setSlow] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [fileName, setFileName] = useState('')
@@ -79,8 +79,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const [st, setSt] = useState<Status | null>(null)
   const level = levels[media][source]
   const topFix = useRef<number | null>(null)          // tone window taken over from a record
-  const live = useRef({ media, source, hz, level, seed, count, drive, band })
-  live.current = { media, source, hz, level, seed, count, drive, band }
+  const live = useRef({ media, source, hz, level, seed, count, drive, band, film })
+  live.current = { media, source, hz, level, seed, count, drive, band, film }
   const showMapRef = useRef(showMap); showMapRef.current = showMap
 
   const paint = useCallback(() => {
@@ -95,7 +95,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
 
   const setupOf = (o: Partial<typeof live.current> = {}): Setup => {
     const c = { ...live.current, ...o }
-    return { media: c.media, seed: c.seed, count: c.count, drive: c.drive, depth: DEPTH,
+    return { media: c.media, seed: c.seed, count: c.count, drive: c.drive, depth: DEPTH, film: c.film,
       fTop: c.source === 'tone' ? topFix.current ?? autoTop(c.hz) : c.band }
   }
 
@@ -227,7 +227,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
         // the state was carried over from an earlier run: not a fresh start
         ...(e.status.computed > 0 && !fresh ? { continued_from_s: e.status.computed } : {}),
         ...(s === 'tone' ? { hz: c.hz } : s === 'file' ? { source_name: fileRef.current?.name } : {}),
-        ...(c.media === 'plate' ? { level_n: c.level, count: c.count, drive_m: c.drive } : { level_ms2: c.level, f_top_hz: e.setup.fTop, depth_m: DEPTH }),
+        ...(c.media === 'plate' ? { level_n: c.level, count: c.count, drive_m: c.drive } : { level_ms2: c.level, f_top_hz: e.setup.fTop, depth_m: DEPTH, film: c.film }),
       } }
     }
   }
@@ -355,6 +355,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     topFix.current = p.source === 'tone' ? p.f_top_hz ?? null : null
     const o: Partial<typeof live.current> = { media: p.media, source: p.source, seed: p.seed, level: lv }
     if (p.hz) { setHz(p.hz); setHzText(p.hz.toFixed(1)); o.hz = p.hz }
+    if (p.media === 'water') { o.film = p.film ?? false; setFilm(o.film) }   // records before the film existed: clean
     if (p.count) { setCount(p.count); o.count = p.count }
     if (p.drive_m) { setDrive(p.drive_m); o.drive = p.drive_m }
     if (p.f_top_hz && p.source !== 'tone') { setBand(p.f_top_hz); o.band = p.f_top_hz }
@@ -369,7 +370,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const fTop = source === 'tone' ? autoTop(hz) : band
   const win = windowFor(engine.current?.setup.media === 'water' ? engine.current.setup.fTop : fTop, FS)
   const strongest = media === 'water' && st?.spectrum && st.peak > 0 && playing
-    ? strongestForWater(st.spectrum, FS, level, DEPTH) : null
+    ? strongestForWater(st.spectrum, FS, level, DEPTH, film) : null
   const w = st?.water ?? null
   const top = st?.plate?.modes[0]
   const plateRms = st?.plate ? Math.max(...st.plate.rms) : 0
@@ -402,7 +403,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   if (st && st.peak >= 0.99 && source !== 'tone') warn.push('音が最大値に張り付いています（音割れ）')
   if (st && st.droppedS > 0) warn.push(`計算が追いつかず、マイク音を合計${st.droppedS.toFixed(1)}秒ぶん聞き逃しました。${media === 'plate' ? '砂の粒を減らす' : '「見る広さ」を広いほうにする'}と追いつきやすくなります`)
   if (st?.muted && !slow && media === 'plate' && playing && source !== 'mic' && st.capacity < 1) warn.push('砂の粒の数を減らすと、音が戻りやすくなります')
-  const thr = media === 'water' && source === 'tone' ? thresholdAt(hz, DEPTH).a_c_ms2 : 0
+  const thr = media === 'water' && source === 'tone' ? onsetAt(hz, DEPTH, film) : 0
   const speed = st && st.capacity > 0 && playing
     ? (slow && media === 'water' ? 'スロー ×1/20（消音）' : source === 'mic' ? (st.capacity < 1.05 ? `計算が追いついていません（速さ×${st.capacity.toFixed(2)}）` : '実時間') : st.muted ? (st.capacity < 1 ? `計算が追いつかないため消音・速さ×${st.capacity.toFixed(2)}` : '計算に余裕がないため消音・実時間') : '実時間') : ''
 
@@ -540,6 +541,17 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
               <input type="checkbox" checked={slow} onChange={(e) => setSlow(e.target.checked)} className="w-5 h-5 accent-[var(--signal)]" />
               スローモーションで見る（20分の1・消音）
             </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="film">水の表面</label>
+              <select id="film" value={film ? 1 : 0} onChange={(e) => { const v = e.target.value === '1'; setFilm(v); restart({ film: v }); if (playing) begin(true) }}
+                className="min-h-[40px] bg-[var(--void)] border border-[var(--hair)] rounded px-2 text-[var(--text)] text-[14px]">
+                <option value={1}>ふつうの水（薄い膜あり）</option>
+                <option value={0}>理想のきれいな水（膜なし）</option>
+              </select>
+            </div>
+            <div className="leading-relaxed">
+              空気にふれた水には、目に見えない汚れの薄い膜ができ、波を弱めます。膜なしでは、実物よりずっと弱い音で波立ちます。
+            </div>
             {source !== 'tone' && (
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="bd">見る広さと、計算する音の高さ</label>

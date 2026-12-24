@@ -7,10 +7,10 @@ export type SourceKind = 'mic' | 'file' | 'tone'
 /** liquid depth [m] */
 export const DEPTH = 0.02
 /** Starting strength per full-scale sound: N on the plate, m/s^2 on the dish.
- *  Water tone: 2.3 times the 60 Hz onset. At 5 m/s^2 the
- *  run leaves the equations' range (slope > 1) after ~25 s; at 2.5 it does not,
- *  but long waves take over after ~1 min there too (docs/working_ledger.md T15). */
+ *  Water tone: 1.7 times the 60 Hz onset of ordinary (film-covered) water;
+ *  on the ideally clean surface the same shaking is 7 times its onset and
+ *  leaves the range of the equations. */
 export const LEVEL0: Record<Media, Record<SourceKind, number>> = {
   plate: { tone: 0.12, file: 3, mic: 20 },
-  water: { tone: 2.5, file: 30, mic: 60 },
+  water: { tone: 8, file: 100, mic: 200 },
 }
