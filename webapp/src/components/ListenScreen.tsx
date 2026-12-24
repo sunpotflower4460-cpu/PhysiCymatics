@@ -376,10 +376,10 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const playing = !!st?.playing
   const fTop = source === 'tone' ? autoTop(hz) : band
   const win = windowFor(engine.current?.setup.media === 'water' ? engine.current.setup.fTop : fTop, FS)
-  const strongest = media === 'water' && st?.spectrum && st.peak > 0 && playing
-    ? strongestForWater(st.spectrum, FS, level, (f) => (dish && st.modes && f <= dishTop(dish / 200) ? dishOnset(st.modes, f) : onsetAt(f, DEPTH, film))) : null
   const inDish = media === 'water' && dish > 0
   const topHz = inDish ? Math.min(band, dishTop(dish / 200)) : band           // file and mic: highest sound computed
+  const strongest = media === 'water' && st?.spectrum && st.peak > 0 && playing
+    ? strongestForWater(st.spectrum, FS, level, (f) => (dish && st.modes && f <= topHz ? dishOnset(st.modes, f) : onsetAt(f, DEPTH, film))) : null
   const w = st?.water ?? null
   const top = st?.plate?.modes[0]
   const plateRms = st?.plate ? Math.max(...st.plate.rms) : 0
