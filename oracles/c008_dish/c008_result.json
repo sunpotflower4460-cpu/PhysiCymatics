@@ -1,0 +1,384 @@
+{
+ "schema": "physicymatics.c008.v0",
+ "sources": {
+  "HM94": "Henderson & Miles 1994, free oscillation, as tabulated in arXiv:2202.13842 Table 2 (R 27.66 mm, depth 38 mm, brimful water; damping Delta = 2 sigma sqrt(4 Re/(2 omega)) reproduces its own columns)",
+  "HM_drive": "Henderson & Miles, drive frequency at onset, as tabulated in arXiv:2607.28932 Table 3",
+  "Shao21": "Shao et al. JFM 915 A19 (2021), R 35 mm, depth 22 mm, same table",
+  "Zhang": "Zhang et al., R 45 mm, depth 5.6 mm, same table (liquid more viscous than water there)"
+ },
+ "experiments": [
+  {
+   "source": "HM94",
+   "m": 1,
+   "n": 1,
+   "measured_hz": 4.65,
+   "pinned_hz": 4.679,
+   "sliding_hz": 4.107,
+   "pinned_over_measured": 1.0062,
+   "sliding_over_measured": 0.8832,
+   "damping_measured": 0.097,
+   "damping_model": 0.093,
+   "damping_measured_over_model": 1.04
+  },
+  {
+   "source": "HM94",
+   "m": 2,
+   "n": 1,
+   "measured_hz": 6.32,
+   "pinned_hz": 6.356,
+   "sliding_hz": 5.468,
+   "pinned_over_measured": 1.0057,
+   "sliding_over_measured": 0.8651,
+   "damping_measured": 0.145,
+   "damping_model": 0.138,
+   "damping_measured_over_model": 1.05
+  },
+  {
+   "source": "HM94",
+   "m": 0,
+   "n": 1,
+   "measured_hz": 6.84,
+   "pinned_hz": 6.856,
+   "sliding_hz": 6.269,
+   "pinned_over_measured": 1.0023,
+   "sliding_over_measured": 0.9165,
+   "damping_measured": 0.101,
+   "damping_model": 0.078,
+   "damping_measured_over_model": 1.29
+  },
+  {
+   "source": "HM94",
+   "m": 3,
+   "n": 1,
+   "measured_hz": 7.8,
+   "pinned_hz": 7.84,
+   "sliding_hz": 6.646,
+   "pinned_over_measured": 1.0051,
+   "sliding_over_measured": 0.852,
+   "damping_measured": 0.197,
+   "damping_model": 0.185,
+   "damping_measured_over_model": 1.06
+  },
+  {
+   "source": "HM94",
+   "m": 4,
+   "n": 1,
+   "measured_hz": 9.26,
+   "pinned_hz": 9.294,
+   "sliding_hz": 7.798,
+   "pinned_over_measured": 1.0037,
+   "sliding_over_measured": 0.8421,
+   "damping_measured": 0.234,
+   "damping_model": 0.236,
+   "damping_measured_over_model": 0.99
+  },
+  {
+   "source": "HM94",
+   "m": 1,
+   "n": 2,
+   "measured_hz": 8.57,
+   "pinned_hz": 8.601,
+   "sliding_hz": 7.812,
+   "pinned_over_measured": 1.0037,
+   "sliding_over_measured": 0.9116,
+   "damping_measured": 0.141,
+   "damping_model": 0.135,
+   "damping_measured_over_model": 1.04
+  },
+  {
+   "source": "HM_drive",
+   "m": 0,
+   "n": 1,
+   "measured_drive_hz": 13.52,
+   "pinned_hz": 13.69,
+   "sliding_hz": 12.52,
+   "pinned_over_measured": 1.0128,
+   "sliding_over_measured": 0.9263
+  },
+  {
+   "source": "HM_drive",
+   "m": 1,
+   "n": 1,
+   "measured_drive_hz": 9.3,
+   "pinned_hz": 9.35,
+   "sliding_hz": 8.21,
+   "pinned_over_measured": 1.005,
+   "sliding_over_measured": 0.8824
+  },
+  {
+   "source": "HM_drive",
+   "m": 1,
+   "n": 2,
+   "measured_drive_hz": 17.2,
+   "pinned_hz": 17.18,
+   "sliding_hz": 15.6,
+   "pinned_over_measured": 0.9986,
+   "sliding_over_measured": 0.9072
+  },
+  {
+   "source": "HM_drive",
+   "m": 2,
+   "n": 1,
+   "measured_drive_hz": 12.71,
+   "pinned_hz": 12.69,
+   "sliding_hz": 10.92,
+   "pinned_over_measured": 0.9988,
+   "sliding_over_measured": 0.8595
+  },
+  {
+   "source": "HM_drive",
+   "m": 3,
+   "n": 1,
+   "measured_drive_hz": 15.68,
+   "pinned_hz": 15.65,
+   "sliding_hz": 13.28,
+   "pinned_over_measured": 0.9984,
+   "sliding_over_measured": 0.8467
+  },
+  {
+   "source": "HM_drive",
+   "m": 4,
+   "n": 1,
+   "measured_drive_hz": 18.58,
+   "pinned_hz": 18.56,
+   "sliding_hz": 15.57,
+   "pinned_over_measured": 0.9987,
+   "sliding_over_measured": 0.8382
+  },
+  {
+   "source": "Shao21",
+   "m": 0,
+   "n": 5,
+   "measured_drive_hz": 37.9,
+   "pinned_hz": 37.41,
+   "sliding_hz": 35.07,
+   "pinned_over_measured": 0.987,
+   "sliding_over_measured": 0.9254
+  },
+  {
+   "source": "Shao21",
+   "m": 1,
+   "n": 6,
+   "measured_drive_hz": 42.0,
+   "pinned_hz": 41.41,
+   "sliding_hz": 38.85,
+   "pinned_over_measured": 0.9859,
+   "sliding_over_measured": 0.925
+  },
+  {
+   "source": "Shao21",
+   "m": 5,
+   "n": 1,
+   "measured_drive_hz": 18.1,
+   "pinned_hz": 17.48,
+   "sliding_hz": 15.07,
+   "pinned_over_measured": 0.966,
+   "sliding_over_measured": 0.8326
+  },
+  {
+   "source": "Shao21",
+   "m": 5,
+   "n": 2,
+   "measured_drive_hz": 25.1,
+   "pinned_hz": 24.45,
+   "sliding_hz": 22.3,
+   "pinned_over_measured": 0.9742,
+   "sliding_over_measured": 0.8885
+  },
+  {
+   "source": "Shao21",
+   "m": 6,
+   "n": 1,
+   "measured_drive_hz": 19.9,
+   "pinned_hz": 19.69,
+   "sliding_hz": 16.88,
+   "pinned_over_measured": 0.9896,
+   "sliding_over_measured": 0.8483
+  },
+  {
+   "source": "Shao21",
+   "m": 6,
+   "n": 2,
+   "measured_drive_hz": 27.6,
+   "pinned_hz": 27.11,
+   "sliding_hz": 24.68,
+   "pinned_over_measured": 0.9822,
+   "sliding_over_measured": 0.8941
+  },
+  {
+   "source": "Zhang",
+   "m": 2,
+   "n": 3,
+   "measured_drive_hz": 15.5,
+   "pinned_hz": 16.89,
+   "sliding_hz": 15.92,
+   "pinned_over_measured": 1.0895,
+   "sliding_over_measured": 1.0272
+  },
+  {
+   "source": "Zhang",
+   "m": 3,
+   "n": 3,
+   "measured_drive_hz": 18.5,
+   "pinned_hz": 19.2,
+   "sliding_hz": 18.07,
+   "pinned_over_measured": 1.0376,
+   "sliding_over_measured": 0.9769
+  },
+  {
+   "source": "Zhang",
+   "m": 4,
+   "n": 2,
+   "measured_drive_hz": 15.2,
+   "pinned_hz": 15.93,
+   "sliding_hz": 14.85,
+   "pinned_over_measured": 1.0481,
+   "sliding_over_measured": 0.9772
+  }
+ ],
+ "damping": [
+  {
+   "source": "Table 2",
+   "m": 1,
+   "n": 1,
+   "model": 1.339,
+   "solver": 1.36,
+   "measured": 1.4,
+   "model_over_solver": 0.984,
+   "measured_over_model": 1.046
+  },
+  {
+   "source": "Table 2",
+   "m": 2,
+   "n": 1,
+   "model": 1.712,
+   "solver": 1.74,
+   "measured": 1.8,
+   "model_over_solver": 0.984,
+   "measured_over_model": 1.051
+  },
+  {
+   "source": "Table 2",
+   "m": 0,
+   "n": 1,
+   "model": 0.9291,
+   "solver": 0.93,
+   "measured": 1.2,
+   "model_over_solver": 0.999,
+   "measured_over_model": 1.292
+  },
+  {
+   "source": "Table 2",
+   "m": 3,
+   "n": 1,
+   "model": 2.065,
+   "solver": 2.08,
+   "measured": 2.2,
+   "model_over_solver": 0.993,
+   "measured_over_model": 1.066
+  },
+  {
+   "source": "Table 2",
+   "m": 4,
+   "n": 1,
+   "model": 2.417,
+   "solver": 2.42,
+   "measured": 2.4,
+   "model_over_solver": 0.999,
+   "measured_over_model": 0.993
+  },
+  {
+   "source": "Table 2",
+   "m": 1,
+   "n": 2,
+   "model": 1.441,
+   "solver": 1.43,
+   "measured": 1.5,
+   "model_over_solver": 1.008,
+   "measured_over_model": 1.041
+  },
+  {
+   "source": "Table 3",
+   "Re": 13077.02,
+   "m": 0,
+   "n": 1,
+   "model": 0.004739,
+   "solver": 0.004737,
+   "measured": 0.0052,
+   "model_over_solver": 1.0,
+   "measured_over_model": 1.097
+  },
+  {
+   "source": "Table 3",
+   "Re": 6422.61,
+   "m": 0,
+   "n": 1,
+   "model": 0.008361,
+   "solver": 0.008334,
+   "measured": 0.0088,
+   "model_over_solver": 1.003,
+   "measured_over_model": 1.052
+  },
+  {
+   "source": "Table 3",
+   "Re": 2620.55,
+   "m": 0,
+   "n": 1,
+   "model": 0.01782,
+   "solver": 0.0175,
+   "measured": 0.0181,
+   "model_over_solver": 1.018,
+   "measured_over_model": 1.016
+  }
+ ],
+ "against_exact": [
+  {
+   "pinned": false,
+   "amp_m": 0.0001,
+   "error_third_order": 0.00164,
+   "error_linear": 0.0508
+  },
+  {
+   "pinned": false,
+   "amp_m": 5e-05,
+   "error_third_order": 0.000143,
+   "error_linear": 0.0253
+  },
+  {
+   "pinned": false,
+   "amp_m": 2.5e-05,
+   "error_third_order": 1.39e-05,
+   "error_linear": 0.0127
+  },
+  {
+   "pinned": true,
+   "amp_m": 0.0001,
+   "error_third_order": 0.0198,
+   "error_linear": 0.112
+  },
+  {
+   "pinned": true,
+   "amp_m": 5e-05,
+   "error_third_order": 0.00379,
+   "error_linear": 0.0581
+  },
+  {
+   "pinned": true,
+   "amp_m": 2.5e-05,
+   "error_third_order": 0.000851,
+   "error_linear": 0.0293
+  }
+ ],
+ "energy_drift_0p05s": 2.8e-09,
+ "summary": {
+  "pinned": [
+   0.966,
+   1.0128
+  ],
+  "sliding": [
+   0.8326,
+   0.9263
+  ],
+  "note": "water, 18 frequencies from two laboratories (6 free, 12 driven); Zhang listed separately"
+ }
+}

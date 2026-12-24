@@ -27,8 +27,6 @@ body {
 }
 .font-ui { font-family: 'Space Grotesk', 'Noto Sans JP', sans-serif; }
 .font-mono { font-family: 'IBM Plex Mono', monospace; }
-.mock-stripes {
-  background: repeating-linear-gradient(45deg, transparent, transparent 5px,
-    rgba(167, 139, 250, 0.1) 5px, rgba(167, 139, 250, 0.1) 10px);
-}
 .scroll-hide::-webkit-scrollbar { display: none; }
+
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }

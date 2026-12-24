@@ -3,7 +3,6 @@
 // Results are appended to webapp/bench_m67_out.txt (not committed).
 // PHYSI_BENCH_CASES=initial|formed|all selects the case group.
 import { it } from 'vitest'
-// @ts-expect-error bench-only node import (runs under vitest node env)
 import { appendFileSync } from 'node:fs'
 import { singleToneScore } from '../sequence'
 import { createTransientSim, calibratedForceN, type SleepOptions } from '../transientSand'

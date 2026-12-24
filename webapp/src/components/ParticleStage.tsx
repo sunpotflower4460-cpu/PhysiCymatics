@@ -91,7 +91,7 @@ export default function ParticleStage({ seed0 }: { seed0: number }) {
       setSnap({ t: b.t, xy: frameCacheRef.current.xy, aliveCount: b.aliveCount, initialCount: b.initialCount, stats: b.stats as never })
     }
     pool.onError = (m) => { setError(m); setPlaying(false) }
-    return () => { wk.terminate(); workerRef.current = null; pool.dispose(); poolRef.current = null }
+    return () => { void audioRef.current?.dispose(); audioRef.current = null; wk.terminate(); workerRef.current = null; pool.dispose(); poolRef.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

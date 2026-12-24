@@ -110,4 +110,10 @@ export class ScoreStreamAudio {
     await this.ctx.resume()
     this.segmentStart += this.ctx.currentTime - before
   }
+
+  async dispose(): Promise<void> {
+    const c = this.ctx
+    this.playing = false; this.ctx = null; this.node = null
+    if (c && c.state !== 'closed') await c.close()
+  }
 }

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Generate webapp/src/data/{physics_pack.trimmed.json, c005_snapshot.json,
-truth/*} from the committed physics_pack + oracles. Run from repo root:
+"""Generate webapp/src/data/{physics_pack.trimmed.json, truth/*} from the committed physics_pack + oracles. Run from repo root:
     python3 webapp/scripts/gen_pack_subset.py
 These are pack-derived artifacts; do not hand-edit."""
 import json, os
@@ -17,9 +16,6 @@ sub = {
     "pattern_shape": pack["pattern_shape"],
 }
 json.dump(sub, open(os.path.join(DATA, "physics_pack.trimmed.json"), "w"), ensure_ascii=False, separators=(",", ":"))
-c5 = json.load(open(os.path.join(ROOT, "oracles", "c005_shape", "c005_result.json")))
-json.dump({k: c5[k] for k in ("top2_pair_angle", "top2_share", "temporal_peak_over_drive", "angle_peaks", "rms_h")},
-          open(os.path.join(DATA, "c005_snapshot.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 os.makedirs(os.path.join(DATA, "truth"), exist_ok=True)
 c1 = json.load(open(os.path.join(ROOT, "oracles", "c001_plate", "c001_result.json")))
 eig = sorted(d["f_hz"] for d in c1["eigenfrequencies_hz"])
