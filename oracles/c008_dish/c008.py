@@ -23,7 +23,7 @@ from listen_dish import G, Dish, exact_rates  # noqa: E402
 
 SRC = {
     "HM94": "Henderson & Miles 1994, free oscillation, as tabulated in arXiv:2202.13842 Table 2 "
-            "(R 27.66 mm, depth 38 mm, brimful water, damping from Delta = sqrt(4 Re/2w) sigma)",
+            "(R 27.66 mm, depth 38 mm, brimful water; damping Delta = 2 sigma sqrt(4 Re/(2 omega)) reproduces its own columns)",
     "HM_drive": "Henderson & Miles, drive frequency at onset, as tabulated in arXiv:2607.28932 Table 3",
     "Shao21": "Shao et al. JFM 915 A19 (2021), R 35 mm, depth 22 mm, same table",
     "Zhang": "Zhang et al., R 45 mm, depth 5.6 mm, same table (liquid more viscous than water there)",
@@ -45,7 +45,7 @@ def experiments():
     for m, n, f, delta in FREE:
         (a, ga), (b, _) = pin(m, n), slide(m, n)
         T = np.sqrt(.02766/G)
-        gm = delta/np.sqrt(4*14401/(2*2*np.pi*f*T))/T
+        gm = delta/np.sqrt(4*14401/(2*2*np.pi*f*T))/2/T      # the paper's own numbers fix the 2 (damping_check)
         out.append(dict(source="HM94", m=m, n=n, measured_hz=f, pinned_hz=round(a, 3), sliding_hz=round(b, 3),
                         pinned_over_measured=round(a/f, 4), sliding_over_measured=round(b/f, 4),
                         damping_measured=round(gm, 3), damping_model=round(ga, 3),
@@ -54,6 +54,26 @@ def experiments():
         a, b = 2*modes(R, d, .0722, True)(m, n)[0], 2*modes(R, d, .0722, False)(m, n)[0]
         out.append(dict(source=src, m=m, n=n, measured_drive_hz=f, pinned_hz=round(a, 2), sliding_hz=round(b, 2),
                         pinned_over_measured=round(a/f, 4), sliding_over_measured=round(b/f, 4)))
+    return out
+
+
+def damping_check():
+    """Mode damping against the viscous eigenvalue solver of arXiv:2202.13842 and
+    the measurements it lists: Table 2 (Delta) and Table 3 (Howell 2000, (0,1))."""
+    solver = {(1, 1): 1.36, (2, 1): 1.74, (0, 1): .93, (3, 1): 2.08, (4, 1): 2.42, (1, 2): 1.43}
+    D, T = Dish(.02766, .038, 30, sigma=.0724, rho=1000., nu=1e-6), np.sqrt(.02766/G)
+    out = []
+    for m, n, f, meas in FREE:
+        g = 2*D.M[m]["gam"][n - 1]*T*np.sqrt(4*14401/(2*D.M[m]["om"][n - 1]*T))
+        out.append(dict(source="Table 2", m=m, n=n, model=g, solver=solver[m, n], measured=meas))
+    for Re, meas, q in ((13077.02, .0052, .911), (6422.61, .0088, .947), (2620.55, .0181, .967)):
+        R = .03
+        D = Dish(R, 1.379*R, 30, sigma=1000*G*R*R/365, rho=1000., nu=R*np.sqrt(G*R)/Re)
+        out.append(dict(source="Table 3", Re=Re, m=0, n=1, model=D.M[0]["gam"][0]*np.sqrt(R/G), solver=q*meas, measured=meas))
+    for r in out:
+        r["model_over_solver"] = round(r["model"]/r["solver"], 3)
+        r["measured_over_model"] = round(r["measured"]/r["model"], 3)
+        r["model"], r["solver"] = float("%.4g" % r["model"]), float("%.4g" % r["solver"])
     return out
 
 
@@ -110,7 +130,7 @@ def fixture():
 if __name__ == "__main__":
     ex = experiments()
     w = [r for r in ex if r["source"] != "Zhang"]
-    R = dict(schema="physicymatics.c008.v0", sources=SRC, experiments=ex, against_exact=against_exact(),
+    R = dict(schema="physicymatics.c008.v0", sources=SRC, experiments=ex, damping=damping_check(), against_exact=against_exact(),
              energy_drift_0p05s=energy_drift(),
              summary=dict(pinned=[min(r["pinned_over_measured"] for r in w), max(r["pinned_over_measured"] for r in w)],
                           sliding=[min(r["sliding_over_measured"] for r in w), max(r["sliding_over_measured"] for r in w)],

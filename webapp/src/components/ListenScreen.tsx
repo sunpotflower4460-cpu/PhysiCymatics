@@ -377,8 +377,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const fTop = source === 'tone' ? autoTop(hz) : band
   const win = windowFor(engine.current?.setup.media === 'water' ? engine.current.setup.fTop : fTop, FS)
   const strongest = media === 'water' && st?.spectrum && st.peak > 0 && playing
-    ? strongestForWater(st.spectrum, FS, level, DEPTH, film) : null
+    ? strongestForWater(st.spectrum, FS, level, (f) => (dish && st.modes && f <= dishTop(dish / 200) ? dishOnset(st.modes, f) : onsetAt(f, DEPTH, film))) : null
   const inDish = media === 'water' && dish > 0
+  const topHz = inDish ? Math.min(band, dishTop(dish / 200)) : band           // file and mic: highest sound computed
   const w = st?.water ?? null
   const top = st?.plate?.modes[0]
   const plateRms = st?.plate ? Math.max(...st.plate.rms) : 0
@@ -407,7 +408,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     } else lines.push('水面はほぼ平ら（波が育つ強さに届いていないか、育つ途中）')
   }
   const warn: string[] = []
-  if (st?.broken) warn.push('水面の傾きが45°を超えました。波が砕ける域は計算の範囲外なので止めました。「半分の強さに」を押すか、強さを下げてからやり直してください')
+  if (st?.broken) warn.push('波の傾きが45°を超えました。波が砕ける域は計算の範囲外なので止めました。「半分の強さに」を押すか、強さを下げてからやり直してください')
   else if (w && media === 'water' && w.slope > 0.5) warn.push('波がかなり急です。弱い非線形を前提とする式の目安を外れています')
   if (w && media === 'water' && w.longFrom !== null) warn.push(`${w.longFrom.toFixed(0)}秒から長い波が育っています（いま全体の${Math.round(w.longShare * 100)}%）。見る範囲に数個しか入らない波で、どれが育つかは枠の大きさに左右されます。ここから先の形は信頼できません。水を張り直すと最初から見られます`)
   if (media === 'plate' && plateRms > 3.5e-4) warn.push('板のたわみが板厚の半分を超えています。小さなたわみを前提とする式の目安を外れています')
@@ -415,7 +416,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   if (st && st.droppedS > 0) warn.push(`計算が追いつかず、マイク音を合計${st.droppedS.toFixed(1)}秒ぶん聞き逃しました。${media === 'plate' ? '砂の粒を減らす' : dish ? '小さい皿にする' : '「見る広さ」を広いほうにする'}と追いつきやすくなります`)
   if (st?.muted && !slow && media === 'plate' && playing && source !== 'mic' && st.capacity < 1) warn.push('砂の粒の数を減らすと、音が戻りやすくなります')
   const thr = media === 'water' && source === 'tone' ? (!dish ? onsetAt(hz, DEPTH, film) : st?.modes && hz <= dishTop(dish / 200) ? dishOnset(st.modes, hz) : 0) : 0
-  if (inDish && (source === 'tone' ? hz : band) > dishTop(dish / 200)) warn.push(`直径${dish}cmの皿で計算できるのは${dishTop(dish / 200)}Hzまでです。それより高い音は水に届きません。小さい皿か「壁のない広い水面」を選んでください`)
+  if (inDish && (source === 'tone' ? hz : band) > dishTop(dish / 200)) warn.push(`直径${dish}cmの皿で計算できるのは${dishTop(dish / 200)}Hzまでです。それより高い音は弱められ、${Math.round(1.5 * dishTop(dish / 200))}Hzより上は水に届きません。${source === 'tone' ? 'いま見えている形は信頼できません。' : ''}小さい皿か「壁のない広い水面」を選んでください`)
   const speed = st && st.capacity > 0 && playing
     ? (slow && media === 'water' ? 'スロー ×1/20（消音）' : source === 'mic' ? (st.capacity < 1.05 ? `計算が追いついていません（速さ×${st.capacity.toFixed(2)}）` : '実時間') : st.muted ? (st.capacity < 1 ? `計算が追いつかないため消音・速さ×${st.capacity.toFixed(2)}` : '計算に余裕がないため消音・実時間') : '実時間') : ''
 
@@ -519,7 +520,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
           {strongest && source !== 'tone' && (
             <div className="text-[12px] text-[var(--text2)] font-ui">
               水を揺らす力がいちばん強い成分: {strongest.hz.toFixed(0)}Hz（波が立ち始める強さの{strongest.ratio.toFixed(2)}倍）
-              {strongest.hz > band && '。いまの範囲では計算できない高さです'}
+              {strongest.hz > topHz && '。いまの範囲では計算できない高さです'}
             </div>
           )}
         </div>
@@ -555,7 +556,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
             </label>
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="dish">入れ物</label>
-              <select id="dish" value={dish} onChange={(e) => { const v = { ...dishes, [source]: +e.target.value }; setDishes(v); restart({ dishes: v }); if (playing) begin(true) }}
+              <select id="dish" value={dish} onChange={(e) => { const v = { ...dishes, [source]: +e.target.value }; setDishes(v); topFix.current = null; restart({ dishes: v }); if (playing) begin(true) }}
                 className="min-h-[40px] bg-[var(--void)] border border-[var(--hair)] rounded px-2 text-[var(--text)] text-[14px]">
                 {[...new Set([...DISHES, dish])].filter((d) => d > 0).sort((a, b) => a - b).map((d) => <option key={d} value={d}>丸い皿 直径{d}cm（{dishTop(d / 200)}Hzまで）</option>)}
                 <option value={0}>壁のない広い水面</option>
@@ -582,7 +583,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
               </div>
             )}
             <div className="leading-relaxed">
-              {source === 'tone' ? 'この高さの音で' : `計算する範囲のいちばん高い音（${band}Hz）で`}育つはずの波の間隔（理論）: {((2000 * Math.PI) / rippleK(source === 'tone' ? hz : band)).toFixed(1)}mm。
+              {source === 'tone' ? 'この高さの音で' : `計算する範囲のいちばん高い音（${topHz}Hz）で`}育つはずの波の間隔（理論）: {((2000 * Math.PI) / rippleK(source === 'tone' ? hz : topHz)).toFixed(1)}mm。
               画像は、真上からの光が水面で曲がって皿の底に作る明暗です。{dish ? '水のふちは壁に貼りついて動かないとして計算し、ふちの盛り上がりから出る波も入っています。大きい皿や高い音ほど、計算に時間がかかります。' : '壁のない水面なので、実物の皿で縁から出る弱い波は現れません。'}
             </div>
           </div>

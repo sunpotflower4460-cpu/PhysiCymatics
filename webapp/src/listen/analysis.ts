@@ -45,14 +45,14 @@ export const onsetAt = (f: number, depth: number, film: boolean) =>
   thresholdAt(f, depth).a_c_ms2 * (film ? filmFactor(f, depth) : 1)
 
 /** The component of the sound that is furthest above (or closest to) the
- *  measured onset of ripples (c003), as amplitude / threshold. */
-export function strongestForWater(spec: Float32Array, fs: number, scale: number, depth: number, film: boolean): { hz: number; ratio: number } | null {
+ *  onset of ripples, as amplitude / threshold. */
+export function strongestForWater(spec: Float32Array, fs: number, scale: number, onset: (f: number) => number): { hz: number; ratio: number } | null {
   const n = spec.length * 2; let best = 0; let hz = 0
   for (let i = 2; i < spec.length; i++) {
     const f = (i * fs) / n
     if (f < 15 || f > 2000) continue
     if (spec[i] < spec[i - 1] || (i + 1 < spec.length && spec[i] < spec[i + 1])) continue
-    const r = (spec[i] * scale) / onsetAt(f, depth, film)
+    const r = (spec[i] * scale) / onset(f)
     if (r > best) { best = r; hz = f }
   }
   return best > 0 ? { hz, ratio: best } : null

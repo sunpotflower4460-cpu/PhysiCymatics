@@ -32,6 +32,7 @@ INL R hsum(V v) { R s = 0; for (int i = 0; i < VL; i++) s += v[i]; return s; }
 typedef struct { R *r, *i; } C;
 static int NR, NT, NM, NC, GRID;               // radii, angles, angular orders, modes
 static int *OFF;                               // first mode of order m (NM + 1 entries)
+static int *LO, VS;                            // order m vanishes (to rounding) inside radius LO[m]
 // radial tables, one row of NR per mode: height, potential, vertical velocity, laplacian
 enum { TH, THR, THT, TP, TPR, TPT, TW, TL, NTAB };
 static R *TAB[NTAB], *W, *GMAX, *DR;           // DR: drive coupling per order, n x n blocks
@@ -48,7 +49,7 @@ static C cx(int n) { C c; c.r = (R *)alloc(n*sizeof(R)); c.i = (R *)alloc(n*size
 
 EXPORT double *dish_init(int nr, int nt, int nm, int nc, int nn) { // nn = sum n_m^2
   mem_reset(); NR = nr; NT = nt; NM = nm; NC = nc; GRID = nr*nt;
-  OFF = (int *)alloc((nm + 1)*sizeof(int));
+  OFF = (int *)alloc((nm + 1)*sizeof(int)); LO = (int *)alloc((nm + 1)*sizeof(int));
   for (int j = 0; j < NTAB; j++) TAB[j] = (R *)alloc(nc*nr*sizeof(R));
   W = (R *)alloc(nr*sizeof(R)); HSM = (R *)alloc(nr*sizeof(R)); DHSM = (R *)alloc(nr*sizeof(R));
   int np = (nc + VL + 3) & ~3;
@@ -74,6 +75,17 @@ EXPORT void dish_tables(double dt, double s_over_rho, int nn) {
   for (int j = 0; j < 6; j++) p = take(p, E[j], NC);
   p = take(p, DR, nn);
   for (int j = 0; j < NTAB; j++) p = take(p, TAB[j], NC*NR);
+  // J_m(kr) ~ r^m: near the centre high orders are below the last digit of every sum
+  const double tiny = sizeof(R) == 4 ? 1e-9 : 1e-18;
+  for (int m = 0; m < NM; m++) {
+    int lo = NR;
+    for (int j = 0; j < NTAB; j++) {
+      const R *t = TAB[j] + OFF[m]*NR; const int n = OFF[m + 1] - OFF[m]; double mx = 0;
+      for (int i = 0; i < n*NR; i++) if (ABS((double)t[i]) > mx) mx = ABS((double)t[i]);
+      for (int i = 0; i < n; i++) for (int v = 0; v < lo; v++) if (ABS((double)t[i*NR + v]) > tiny*mx) lo = v;
+    }
+    LO[m] = lo/VL*VL;
+  }
 }
 EXPORT double *dish_drive(void) { return DRV; }
 EXPORT double *dish_probe(void) { return PRB; }
@@ -148,12 +160,12 @@ INL void rad(const R *restrict t, const R *restrict cr, const R *restrict ci, in
   for (; i + 3 < n; i += 4) {
     const R *a = t + i*NR, *b = a + NR, *c = b + NR, *d = c + NR;
     V p = sp(cr[i]), q = sp(cr[i + 1]), r = sp(cr[i + 2]), s = sp(cr[i + 3]), w = sp(ci[i]), x = sp(ci[i + 1]), y = sp(ci[i + 2]), z = sp(ci[i + 3]);
-    for (int v = 0; v < NR; v += VL) {
+    for (int v = VS; v < NR; v += VL) {
       V e = AT(a, v), f = AT(b, v), g = AT(c, v), h = AT(d, v);
       AT(or, v) += (p*e + q*f) + (r*g + s*h); AT(oi, v) += (w*e + x*f) + (y*g + z*h);
     }
   }
-  for (; i < n; i++) { const R *a = t + i*NR; V p = sp(cr[i]), q = sp(ci[i]); for (int v = 0; v < NR; v += VL) { AT(or, v) += p*AT(a, v); AT(oi, v) += q*AT(a, v); } }
+  for (; i < n; i++) { const R *a = t + i*NR; V p = sp(cr[i]), q = sp(ci[i]); for (int v = VS; v < NR; v += VL) { AT(or, v) += p*AT(a, v); AT(oi, v) += q*AT(a, v); } }
 }
 // two real fields A + iB on the grid from their coefficients; rot = 1: multiply the
 // second by i (its table holds m T/r, the angular derivative)
@@ -161,7 +173,7 @@ static C pair(int ta, C ca, int tb, C cb, int rot, C g, C x) {
   C s = x, o = g;
   for (int j = NM*NR; j < (NT - NM + 1)*NR; j++) s.r[j] = s.i[j] = 0;
   for (int m = 0; m < NM; m++) {
-    int o0 = OFF[m], n = OFF[m + 1] - o0;
+    int o0 = OFF[m], n = OFF[m + 1] - o0; VS = LO[m];
     rad(TAB[ta] + o0*NR, ca.r + o0, ca.i + o0, n, S1.r, S1.i);
     rad(TAB[tb] + o0*NR, cb.r + o0, cb.i + o0, n, S2.r, S2.i);
     R *pr = s.r + m*NR, *pi = s.i + m*NR, *nr = s.r + (NT - m)*NR, *ni = s.i + (NT - m)*NR;
@@ -178,7 +190,7 @@ INL void dots(const R *restrict t, const R *restrict fr, const R *restrict fi, i
   int i = 0;
   for (; i + 2 < n; i += 3) {                   // three at a time: the sums do not wait for each other
     const R *a = t + i*NR, *b = a + NR, *c = b + NR; V p = sp(0), q = p, r = p, s = p, w = p, x = p;
-    for (int v = 0; v < NR; v += VL) {
+    for (int v = VS; v < NR; v += VL) {
       V f = AT(fr, v), g = AT(fi, v), e = AT(a, v), h = AT(b, v), k = AT(c, v);
       p += e*f; q += e*g; r += h*f; s += h*g; w += k*f; x += k*g;
     }
@@ -186,7 +198,7 @@ INL void dots(const R *restrict t, const R *restrict fr, const R *restrict fi, i
   }
   for (; i < n; i++) {
     const R *a = t + i*NR; V p = sp(0), q = sp(0);
-    for (int v = 0; v < NR; v += VL) { V x = AT(a, v); p += x*AT(fr, v); q += x*AT(fi, v); }
+    for (int v = VS; v < NR; v += VL) { V x = AT(a, v); p += x*AT(fr, v); q += x*AT(fi, v); }
     or[i] += sg*hsum(p); oi[i] += sg*hsum(q);
   }
 }
@@ -199,7 +211,7 @@ INL void halves(C z, int m) {
     AT(S1.r, v) = w*(a + c); AT(S1.i, v) = w*(b - d); AT(S2.r, v) = w*(b + d); AT(S2.i, v) = w*(c - a);
   }
 }
-#define ORD for (int m = 0, o0 = 0, n; m < NM && (o0 = OFF[m], n = OFF[m + 1] - o0, 1); m++)
+#define ORD for (int m = 0, o0 = 0, n; m < NM && (o0 = OFF[m], n = OFF[m + 1] - o0, VS = LO[m], 1); m++)
 #define MOD _Pragma("clang loop vectorize(assume_safety)") for (int o = 0; o < NC; o++)
 #define PTS _Pragma("clang loop vectorize(assume_safety)") for (int o = 0; o < GRID; o++)
 static void clear(C c) { MOD c.r[o] = c.i[o] = 0; }

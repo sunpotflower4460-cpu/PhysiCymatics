@@ -7,8 +7,8 @@
 // EMERGED    : the dish's own frequencies (judge: oracles/c008_dish, published
 //              measurements) and everything the surface then does with a sound.
 // CLAIM-TIER : measured (within the model).
-// FLOORS     : line pinned at every amplitude; no loss at the moving corner of
-//              water, wall and air; linear meniscus shape; |slope| << 1.
+// FLOORS     : line pinned at every amplitude; friction does not couple the
+//              oscillations, no extra loss where water, wall and air meet; linear meniscus shape; |slope| << 1.
 import { mulberry32 } from '../simulation/sand'
 import { loadKernel, type Kernel } from '../native/load'
 import { WASM_BASE64 } from '../native/dish.wasm'
@@ -93,13 +93,22 @@ export interface DishOptions {
 interface Order { n: number; z: Float64Array; S: Float64Array; V: Float64Array; om: Float64Array; gam: Float64Array }
 const NTAB = 8
 
-/** Decay rate [1/s] of the cylinder wave (m, k = z/R) moving at om. */
-export function dishLoss(m: number, z: number, R: number, d: number, om: number, film: boolean): number {
-  const k = z / R; const nu = WATER.nu; const s = Math.sqrt((nu * om) / 2)
-  const E = Math.exp(-2 * k * d); const sh = (1 - E * E) / 2
-  const top = film ? (k * s) / 2 / Math.tanh(k * d) + (nu * k * k) / 4 : 2 * nu * k * k
-  const Cp = (d * E) / 2 + sh / (4 * k); const Cm = sh / (4 * k) - (d * E) / 2
-  return top + (k * s * E) / sh + (2 * s * ((m / R) ** 2 * Cp + k * k * Cm)) / (k * R * (1 - (m / z) ** 2) * sh)
+/** Decay rate [1/s] of a cylinder wave of wavenumber k moving at om, from the
+ *  surface and the floor (over the disc the waves are orthogonal: losses add). */
+export function dishLoss(k: number, d: number, om: number, film: boolean): number {
+  const nu = WATER.nu; const s = Math.sqrt((nu * om) / 2); const E = Math.exp(-2 * k * d); const sh = (1 - E * E) / 2
+  return (film ? (k * s) / 2 / Math.tanh(k * d) + (nu * k * k) / 4 : 2 * nu * k * k) + (k * s * E) / sh
+}
+/** Stokes layer on the side wall, as wall_form of the reference: along the wall
+ *  the waves are not orthogonal and, with a pinned edge, largely cancel. */
+function wallForm(m: number, z: Float64Array, e: Float64Array, R: number, d: number): Float64Array {
+  const n = z.length; const Q = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = z[i] / R; const b = z[j] / R; const ta = Math.tanh(a * d); const tb = Math.tanh(b * d)
+    const p = (ta + tb) / (a + b); const q = i === j ? d * (1 - ta * ta) : (ta - tb) / (a - b)
+    Q[i * n + j] = (e[i] * e[j] * ((m / R) ** 2 * (p + q) + a * b * (p - q))) / 2 / R
+  }
+  return Q
 }
 
 export class DishSurface {
@@ -183,7 +192,12 @@ export class DishSurface {
       const A = new Float64Array(n * n)
       for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) A[a * n + b] = S[a] * S[b] * ((a === b ? WATER.g + s * (z[a] / R) ** 2 : 0) + (pinned ? ((s * 2) / R / C) * e[a] * e[b] : 0))
       const { w, V } = eigh(A, n); const om = w.map(Math.sqrt); const gam = new Float64Array(n)
-      for (let j = 0; j < n; j++) for (let a = 0; a < n; a++) gam[j] += V[a * n + j] ** 2 * dishLoss(m, z[a], R, d, om[j], o.film ?? false)
+      const Q = wallForm(m, z, e, R, d)
+      for (let j = 0; j < n; j++) for (let a = 0; a < n; a++) {
+        gam[j] += V[a * n + j] ** 2 * dishLoss(z[a] / R, d, om[j], o.film ?? false)
+        const pa = (V[a * n + j] / S[a]) * Math.sqrt((WATER.nu * om[j]) / 2)
+        for (let b = 0; b < n; b++) gam[j] += (pa * Q[a * n + b] * V[b * n + j]) / S[b]
+      }
       this.orders.push({ n, z, S, V, om, gam })
       const tab = (j: number, i: number) => at + nn + (j * nc + o0 + i) * nr
       for (let j = 0; j < n; j++) {

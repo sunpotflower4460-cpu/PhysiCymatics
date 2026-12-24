@@ -7,12 +7,14 @@ PUT-IN     : potential flow in a vertical cylinder (radius R, flat floor at dept
              the water line at the wall does not move (pinned, zero height);
              optional static meniscus: slope of the resting surface at the wall.
              Weak-friction decay rates: bulk or film, floor, side wall
-             (Stokes layers).
+             (Stokes layers), one rate per free oscillation.
 EMERGED    : natural frequencies, waves sent out by the meniscus, onset, shapes.
              No shape, wave number or frequency is written anywhere.
 CLAIM-TIER : measured (within the model); compared with experiments in c008.
-FLOORS     : water line pinned at every amplitude; friction at the moving corner
-             where water, wall and air meet is left out; |slope| << 1.
+FLOORS     : water line pinned at every amplitude; friction does not couple the
+             oscillations; no extra loss where water, wall and air meet;
+             |slope| << 1. With a pinned edge the error against the exact
+             problem falls only 4-5 times when the wave is halved (8 when sliding).
 
 Method: h and the surface potential are sums of cylinder waves R_mn(r) e^{im th}
 with no flow through the wall. A pinned edge bends more sharply than any finite
@@ -65,9 +67,11 @@ class Dish:
             sq = np.sqrt(D)
             w2, V = np.linalg.eigh(sq[:, None]*K*sq[None, :])
             om = np.sqrt(w2)
-            gam = (V*V).T@np.array([decay(m, k, z, R, d, o, nu, film) for o in om]).T
+            gam = (V*V).T@np.array([decay(k, d, o, nu, film) for o in om]).T
+            P = V/sq[:, None]                              # potential of each mode, unit rate
+            gam = np.diag(gam) + np.sqrt(nu*om/2)*np.einsum("aj,ab,bj->j", P, wall_form(m, k, z, R, d), P)
             self.M.append(dict(k=k, z=z, F=F, dF=dF, H=H, dH=dH, K=K, D=D, sq=sq, V=V, om=om,
-                               gam=np.diag(gam)))
+                               gam=gam))
             m += 1
         self.nm = m
         self.nt = nt or 4*m
@@ -147,15 +151,27 @@ class Dish:
         return c, p
 
 
-def decay(m, k, z, R, d, om, nu, film):
-    """amplitude decay rates [1/s] of cylinder waves (m, k = z/R) moving at om."""
+def decay(k, d, om, nu, film):
+    """amplitude decay rates [1/s] of cylinder waves (wavenumbers k) moving at
+    om, from the surface and the floor. Over the disc the waves are orthogonal:
+    their losses add."""
     s = np.sqrt(nu*om/2)
     E = np.exp(-2*k*d)
     sh = (1 - E*E)/2                                   # sinh 2kd * e^{-2kd}
     top = .5*k*s/np.tanh(k*d) + .25*nu*k*k if film else 2*nu*k*k
-    Cp, Cm = d*E/2 + sh/(4*k), sh/(4*k) - d*E/2       # int cosh^2, sinh^2 k(z+d)
-    wall = 2*s*((m/R)**2*Cp + k*k*Cm)/(k*R*(1 - (m/z)**2)*sh)
-    return top + k*s*E/sh + wall
+    return top + k*s*E/sh
+
+
+def wall_form(m, k, z, R, d):
+    """Stokes layer on the side wall: rate/sqrt(nu om/2) = p.Q.p for a motion with
+    potential sum p_a R_a(r) cosh k_a(z+d)/cosh k_a d and sum D p^2 = 1. Along the
+    wall the waves are NOT orthogonal; with a pinned edge they largely cancel."""
+    e = np.sign(jv(m, z))/np.sqrt(1 - (m/z)**2)
+    t, a, b = np.tanh(k*d), k[:, None], k[None, :]
+    same = np.eye(len(k), dtype=bool)
+    P = (t[:, None] + t[None, :])/(a + b)
+    N = np.where(same, d*(1 - t[:, None]**2), (t[:, None] - t[None, :])/np.where(same, 1, a - b))
+    return np.outer(e, e)*((m/R)**2*(P + N)/2 + a*b*(P - N)/2)/R
 
 
 def exact_rates(D, c, p, nth=3):

@@ -26,17 +26,21 @@ def test_pinned_water_line_matches_and_sliding_one_does_not():
 def test_known_misfit_is_kept_on_record():
     z = [e for e in R["experiments"] if e["source"] == "Zhang"]
     assert z and all(e["pinned_over_measured"] > 1.03 for e in z)
+    assert all(abs(e["sliding_over_measured"] - 1) < 0.03 for e in z)
 
 
-def test_measured_damping_is_stronger_than_the_model():
-    q = [v for e in R["experiments"] for k, v in e.items() if "damping" in k and "over" in k]
-    assert q and min(q) >= 1.05 and max(q) < 1.6
+def test_damping_matches_the_published_viscous_solver():
+    d = c008.damping_check()
+    assert json.loads(json.dumps(d)) == R["damping"] and len(d) == 9
+    assert all(abs(e["model_over_solver"] - 1) < 0.02 for e in d)
+    assert all(0.98 < e["measured_over_model"] < 1.30 for e in d)
 
 
-def test_third_order_closes_on_the_exact_problem():
-    for pinned in (False, True):
+def test_error_against_the_exact_problem_vanishes_with_the_wave():
+    # sliding edge: third order (8 per halving). Pinned: only 4-5, a floor.
+    for pinned, factor in ((False, 7.5), (True, 4)):
         r = sorted((e for e in R["against_exact"] if e["pinned"] == pinned), key=lambda e: -e["amp_m"])
         e = [x["error_third_order"] for x in r]
-        assert all(b < a / 3 for a, b in zip(e, e[1:]))
+        assert all(b < a / factor for a, b in zip(e, e[1:]))
         assert all(x["error_third_order"] < x["error_linear"] for x in r)
     assert R["energy_drift_0p05s"] < 1e-7

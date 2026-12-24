@@ -1,7 +1,7 @@
 {
  "schema": "physicymatics.c008.v0",
  "sources": {
-  "HM94": "Henderson & Miles 1994, free oscillation, as tabulated in arXiv:2202.13842 Table 2 (R 27.66 mm, depth 38 mm, brimful water, damping from Delta = sqrt(4 Re/2w) sigma)",
+  "HM94": "Henderson & Miles 1994, free oscillation, as tabulated in arXiv:2202.13842 Table 2 (R 27.66 mm, depth 38 mm, brimful water; damping Delta = 2 sigma sqrt(4 Re/(2 omega)) reproduces its own columns)",
   "HM_drive": "Henderson & Miles, drive frequency at onset, as tabulated in arXiv:2607.28932 Table 3",
   "Shao21": "Shao et al. JFM 915 A19 (2021), R 35 mm, depth 22 mm, same table",
   "Zhang": "Zhang et al., R 45 mm, depth 5.6 mm, same table (liquid more viscous than water there)"
@@ -16,9 +16,9 @@
    "sliding_hz": 4.107,
    "pinned_over_measured": 1.0062,
    "sliding_over_measured": 0.8832,
-   "damping_measured": 0.194,
-   "damping_model": 0.138,
-   "damping_measured_over_model": 1.4
+   "damping_measured": 0.097,
+   "damping_model": 0.093,
+   "damping_measured_over_model": 1.04
   },
   {
    "source": "HM94",
@@ -29,9 +29,9 @@
    "sliding_hz": 5.468,
    "pinned_over_measured": 1.0057,
    "sliding_over_measured": 0.8651,
-   "damping_measured": 0.29,
-   "damping_model": 0.23,
-   "damping_measured_over_model": 1.26
+   "damping_measured": 0.145,
+   "damping_model": 0.138,
+   "damping_measured_over_model": 1.05
   },
   {
    "source": "HM94",
@@ -42,9 +42,9 @@
    "sliding_hz": 6.269,
    "pinned_over_measured": 1.0023,
    "sliding_over_measured": 0.9165,
-   "damping_measured": 0.201,
-   "damping_model": 0.131,
-   "damping_measured_over_model": 1.53
+   "damping_measured": 0.101,
+   "damping_model": 0.078,
+   "damping_measured_over_model": 1.29
   },
   {
    "source": "HM94",
@@ -55,9 +55,9 @@
    "sliding_hz": 6.646,
    "pinned_over_measured": 1.0051,
    "sliding_over_measured": 0.852,
-   "damping_measured": 0.394,
-   "damping_model": 0.325,
-   "damping_measured_over_model": 1.21
+   "damping_measured": 0.197,
+   "damping_model": 0.185,
+   "damping_measured_over_model": 1.06
   },
   {
    "source": "HM94",
@@ -68,9 +68,9 @@
    "sliding_hz": 7.798,
    "pinned_over_measured": 1.0037,
    "sliding_over_measured": 0.8421,
-   "damping_measured": 0.468,
-   "damping_model": 0.426,
-   "damping_measured_over_model": 1.1
+   "damping_measured": 0.234,
+   "damping_model": 0.236,
+   "damping_measured_over_model": 0.99
   },
   {
    "source": "HM94",
@@ -81,9 +81,9 @@
    "sliding_hz": 7.812,
    "pinned_over_measured": 1.0037,
    "sliding_over_measured": 0.9116,
-   "damping_measured": 0.281,
-   "damping_model": 0.191,
-   "damping_measured_over_model": 1.48
+   "damping_measured": 0.141,
+   "damping_model": 0.135,
+   "damping_measured_over_model": 1.04
   },
   {
    "source": "HM_drive",
@@ -234,6 +234,101 @@
    "sliding_hz": 14.85,
    "pinned_over_measured": 1.0481,
    "sliding_over_measured": 0.9772
+  }
+ ],
+ "damping": [
+  {
+   "source": "Table 2",
+   "m": 1,
+   "n": 1,
+   "model": 1.339,
+   "solver": 1.36,
+   "measured": 1.4,
+   "model_over_solver": 0.984,
+   "measured_over_model": 1.046
+  },
+  {
+   "source": "Table 2",
+   "m": 2,
+   "n": 1,
+   "model": 1.712,
+   "solver": 1.74,
+   "measured": 1.8,
+   "model_over_solver": 0.984,
+   "measured_over_model": 1.051
+  },
+  {
+   "source": "Table 2",
+   "m": 0,
+   "n": 1,
+   "model": 0.9291,
+   "solver": 0.93,
+   "measured": 1.2,
+   "model_over_solver": 0.999,
+   "measured_over_model": 1.292
+  },
+  {
+   "source": "Table 2",
+   "m": 3,
+   "n": 1,
+   "model": 2.065,
+   "solver": 2.08,
+   "measured": 2.2,
+   "model_over_solver": 0.993,
+   "measured_over_model": 1.066
+  },
+  {
+   "source": "Table 2",
+   "m": 4,
+   "n": 1,
+   "model": 2.417,
+   "solver": 2.42,
+   "measured": 2.4,
+   "model_over_solver": 0.999,
+   "measured_over_model": 0.993
+  },
+  {
+   "source": "Table 2",
+   "m": 1,
+   "n": 2,
+   "model": 1.441,
+   "solver": 1.43,
+   "measured": 1.5,
+   "model_over_solver": 1.008,
+   "measured_over_model": 1.041
+  },
+  {
+   "source": "Table 3",
+   "Re": 13077.02,
+   "m": 0,
+   "n": 1,
+   "model": 0.004739,
+   "solver": 0.004737,
+   "measured": 0.0052,
+   "model_over_solver": 1.0,
+   "measured_over_model": 1.097
+  },
+  {
+   "source": "Table 3",
+   "Re": 6422.61,
+   "m": 0,
+   "n": 1,
+   "model": 0.008361,
+   "solver": 0.008334,
+   "measured": 0.0088,
+   "model_over_solver": 1.003,
+   "measured_over_model": 1.052
+  },
+  {
+   "source": "Table 3",
+   "Re": 2620.55,
+   "m": 0,
+   "n": 1,
+   "model": 0.01782,
+   "solver": 0.0175,
+   "measured": 0.0181,
+   "model_over_solver": 1.018,
+   "measured_over_model": 1.016
   }
  ],
  "against_exact": [
