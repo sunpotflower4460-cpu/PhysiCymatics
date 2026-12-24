@@ -1,13 +1,18 @@
+// ListenScreen.tsx — sound in, plate/water out: controls, picture and readouts.
+// PUT-IN     : the user's settings. EMERGED : everything the readouts report.
+// CLAIM-TIER : measured (within the models).
+// FLOORS     : force and acceleration are knob values, not calibrations; wave
+//              directions are only reported as settled where c005 settled them.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileAudio, Mic, Pause, Play, RotateCcw, Waves, AudioLines } from 'lucide-react'
 import { FS, ListenEngine, type Setup, type Status, type View } from '../listen/engine'
 import { decodeFile, FileSource, MicSource, ToneSource } from '../listen/sources'
 import { PLATE_A, PLATE_MODES } from '../listen/modalPlate'
 import { drawPlate, drawSpectrum, drawWater, plateMap } from '../listen/draw'
-import { rippleK, windowFor } from '../listen/water'
+import { rippleK, WATER, windowFor } from '../listen/water'
 import { strongestForWater } from '../listen/analysis'
 import { thresholdAt } from '../physics/faraday'
-import type { Media, PlateInfo } from '../listen/protocol'
+import type { Media, PlateInfo, WaterInfo } from '../listen/protocol'
 import { addRecord, APP_VERSION, type RunRecord, type RunSettings } from '../records'
 
 type SourceKind = 'mic' | 'file' | 'tone'
@@ -33,7 +38,15 @@ const modeName = (m: { m: number; n: number }) =>
 /** Smallest band whose window still represents a drive at f. */
 const autoTop = (f: number) => Math.max(F_MIN, Math.min(2000, f))
 
-export interface Preset { settings: RunSettings; nonce: number }
+/** c005 settled the directions (square) only where surface tension carries the
+ *  ripple (440 Hz: 98.5 %). Elsewhere the answer depends on seed and window. */
+const settled = (lambdaMm: number | null) => {
+  if (!lambdaMm) return false
+  const s = (WATER.sigma / WATER.rho) * ((2000 * Math.PI) / lambdaMm) ** 2
+  return s / (WATER.g + s) >= 0.98
+}
+
+export interface Preset { settings: RunSettings; partial: boolean; nonce: number }
 
 const Seg = ({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) => (
   <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
@@ -47,7 +60,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const engine = useRef<ListenEngine | null>(null)
   const view = useRef<View | null>(null)
   const map = useRef<{ info: PlateInfo | null; cv: HTMLCanvasElement | null }>({ info: null, cv: null })
-  const run = useRef<{ settings: RunSettings; changes: RunRecord['changes']; saved: boolean } | null>(null)
+  // `best` = readouts at the moment of strongest motion of the run
+  const run = useRef<{ settings: RunSettings; changes: RunRecord['changes']; saved: boolean; best: { t: number; plate: PlateInfo | null; water: WaterInfo | null } | null } | null>(null)
   const fileRef = useRef<FileSource | null>(null)
   const token = useRef(0)
 
@@ -69,6 +83,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const [note, setNote] = useState('')
   const [st, setSt] = useState<Status | null>(null)
   const level = levels[media][source]
+  const topFix = useRef<number | null>(null)          // tone window taken over from a record
   const live = useRef({ media, source, hz, level, seed, count, drive, band })
   live.current = { media, source, hz, level, seed, count, drive, band }
   const showMapRef = useRef(showMap); showMapRef.current = showMap
@@ -86,7 +101,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const setupOf = (o: Partial<typeof live.current> = {}): Setup => {
     const c = { ...live.current, ...o }
     return { media: c.media, seed: c.seed, count: c.count, drive: c.drive, depth: DEPTH,
-      fTop: c.source === 'tone' ? autoTop(c.hz) : c.band }
+      fTop: c.source === 'tone' ? topFix.current ?? autoTop(c.hz) : c.band }
   }
 
   /** Write the finished run into the record room (once, if anything ran). */
@@ -94,16 +109,16 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const r = run.current; const e = engine.current
     if (!r || r.saved || !e || e.status.t < 1) return
     r.saved = true
-    const s = e.status; const w = s.water; const pl = r.settings.media === 'plate'
-    const name = r.settings.source === 'tone' ? `${r.settings.hz?.toFixed(1)}Hz` : r.settings.source === 'mic' ? 'マイク' : `ファイル ${r.settings.source_name ?? ''}`
+    const s = e.status; const w = r.best?.water ?? null; const m = r.best?.plate?.modes[0]; const pl = r.settings.media === 'plate'
+    const name = r.settings.source === 'tone' ? `${r.settings.hz?.toFixed(1)}${r.changes.some((c) => c[1] === 'hz' || c[1].startsWith('sweep')) ? `→${live.current.hz.toFixed(1)}` : ''}Hz` : r.settings.source === 'mic' ? 'マイク' : `ファイル ${r.settings.source_name ?? ''}`
     const now = new Date()
     const ok = addRecord({
       schema: 'physicymatics.ledger.v0', run_id: `app-${now.getTime().toString(36)}`, ts: now.toISOString(), actor: 'human-app',
       tier: pl ? 'TIER1' : 'TIER2', claim_tier: 'measured', app_version: APP_VERSION,
       summary: `${pl ? '板と砂' : '水'}・${name}・${s.t.toFixed(1)}秒`, settings: r.settings, changes: r.changes,
       result: pl
-        ? { physics_s: s.t, grains_left: s.alive, grains: s.count, top_mode_hz: s.plate?.modes[0]?.f_hz ?? null, top_mode_rms_m: s.plate?.modes[0]?.rms_m ?? null, mic_dropped_s: s.droppedS }
-        : { physics_s: s.t, height_rms_m: w?.rms ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: w?.responseHz ?? null, pair_angle_deg: w?.pairDeg ?? null, pair_share: w?.pairShare ?? null, broken: s.broken ? 1 : 0, mic_dropped_s: s.droppedS },
+        ? { physics_s: s.t, grains_left: s.alive, grains: s.count, peak_at_s: r.best?.t ?? null, peak_mode_hz: m?.f_hz ?? null, peak_mode_rms_m: m?.rms_m ?? null, mic_dropped_s: s.droppedS }
+        : { physics_s: s.t, peak_at_s: r.best?.t ?? null, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: w?.responseHz ?? null, pair_angle_deg: w?.pairDeg ?? null, pair_share: w?.pairShare ?? null, pair_angle_settled: w && settled(w.lambda_mm) ? 1 : 0, broken: s.broken ? 1 : 0, mic_dropped_s: s.droppedS },
     })
     if (!ok) setNote('記録を端末に保存できませんでした（保存領域がありません）')
   }, [])
@@ -133,7 +148,14 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const e = new ListenEngine(setupOf())
     engine.current = e
     e.onView = (v) => { view.current = v; paint() }
-    e.onStatus = setSt
+    e.onStatus = (s) => {
+      setSt(s)
+      const r = run.current
+      if (!r || r.saved) return
+      const b = r.best
+      if (s.plate && !((b?.plate?.modes[0].rms_m ?? -1) >= s.plate.modes[0].rms_m)) r.best = { t: s.t, plate: s.plate, water: null }
+      if (s.water && !((b?.water?.max ?? -1) >= s.water.max)) r.best = { t: s.t, plate: null, water: s.water }
+    }
     e.onError = (m) => setError(m)
     e.onEnd = () => { finalize(); setNote('再生が終わりました') }
     const size = () => {
@@ -155,7 +177,12 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   useEffect(paint, [showMap, paint])
   useEffect(() => { const e = engine.current; if (st?.broken && e?.source instanceof MicSource) e.setSource(null) }, [st?.broken])
   // Leaving the screen stops the sound and closes the record.
-  useEffect(() => { if (!active) { const e = engine.current; e?.pause(); if (e?.source instanceof MicSource) e.setSource(null); finalize() } }, [active, finalize])
+  useEffect(() => { if (!active) { token.current++; const e = engine.current; e?.pause(); if (e?.source instanceof MicSource) e.setSource(null); finalize() } }, [active, finalize])
+  useEffect(() => {
+    const leave = () => { token.current++; const e = engine.current; e?.pause(); if (e?.source instanceof MicSource) e.setSource(null); finalize() }
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [finalize])
   useEffect(() => {
     const cv = specCanvas.current
     if (cv) drawSpectrum(cv, st?.spectrum ?? null, FS, media === 'plate' ? PLATE_MODES.map((m) => m.f_hz) : [])
@@ -165,14 +192,14 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
 
   const pickMedia = (m: Media) => {
     if (m === media) return
-    stopSource(); setMedia(m); setError(''); setNote('')
+    stopSource(); topFix.current = null; setMedia(m); setError(''); setNote('')
     let f = hz
     if (source === 'tone') { f = m === 'plate' ? 152 : 60; setHz(f); setHzText(f.toFixed(1)) }
     restart({ media: m, hz: f })
   }
   const pickSource = (s: SourceKind) => {
     if (s === source) return
-    stopSource(); setSource(s); setError(''); setNote('')
+    stopSource(); topFix.current = null; setSource(s); setError(''); setNote('')
     if (media === 'plate' && s !== 'tone' && drive[0] === 0 && drive[1] === 0) setNote('中央を押すと輪の模様しか出ません。押す点（橙）を動かすと、多くの音に反応します')
     restart({ source: s })
   }
@@ -181,7 +208,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const e = engine.current!; const c = live.current
     if (!run.current || run.current.saved) {
       const s = c.source
-      run.current = { saved: false, changes: [], settings: {
+      run.current = { saved: false, best: null, changes: [], settings: {
         media: c.media, source: s, seed: c.seed,
         // the state was carried over from an earlier run: not a fresh start
         ...(e.status.t > 0 && !fresh ? { continued_from_s: e.status.t } : {}),
@@ -203,6 +230,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     setBusy(true)
     try {
       const ctx = await e.audio()
+      if (my !== token.current) { e.pause(); return }
       if (e.status.broken) restart()
       if (source === 'tone') {
         if (!(e.source instanceof ToneSource)) e.setSource(new ToneSource(FS, live.current.hz))
@@ -213,7 +241,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
         e.setSource(f)
       } else if (!(e.source instanceof MicSource) || e.source.ended) {
         const mic = await MicSource.open(ctx)
-        if (my !== token.current || engine.current !== e) { mic.dispose(); return }
+        if (my !== token.current || engine.current !== e) { mic.dispose(); e.pause(); return }
         e.setSource(mic)
         if (mic.processed.length) setNote(`この端末はマイク音に自動処理（${mic.processed.join('・')}）をかけています。音の大きさは変えられている可能性があります`)
       }
@@ -255,7 +283,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
         if (!e || live.current.media !== 'water') return
         if (v > e.setup.fTop * 1.02 || v < e.setup.fTop * 0.8) {
           const playing = e.status.playing
-          restart(); if (playing) begin(true)
+          topFix.current = null; restart(); if (playing) begin(true)
           setNote('音の高さに合わせて、見る範囲を変え、水を張り直しました')
         }
       }, 350)
@@ -266,8 +294,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     if (!st?.playing) await toggle()
     const s = engine.current?.source
     if (!(s instanceof ToneSource)) return
-    if (s.hz > 3000) { s.target = 60; tune(60) }
-    s.sweep = { to: 4600, octPerS: 1 / 20 }
+    const from = s.hz > 3000 ? 60 : undefined
+    if (from) change('hz', from)
+    s.startSweep(4600, 1 / 20, from)
     s.onSweepEnd = () => setSweeping(false)
     change('sweep_oct_per_s', 1 / 20)
     setSweeping(true)
@@ -306,13 +335,14 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     setMedia(p.media); setSource(p.source); setSeed(p.seed)
     const lv = (p.media === 'plate' ? p.level_n : p.level_ms2) ?? LEVEL0[p.media][p.source]
     setLevels((l) => ({ ...l, [p.media]: { ...l[p.media], [p.source]: lv } }))
+    topFix.current = p.source === 'tone' ? p.f_top_hz ?? null : null
     const o: Partial<typeof live.current> = { media: p.media, source: p.source, seed: p.seed, level: lv }
     if (p.hz) { setHz(p.hz); setHzText(p.hz.toFixed(1)); o.hz = p.hz }
     if (p.count) { setCount(p.count); o.count = p.count }
     if (p.drive_m) { setDrive(p.drive_m); o.drive = p.drive_m }
     if (p.f_top_hz && p.source !== 'tone') { setBand(p.f_top_hz); o.band = p.f_top_hz }
     setNote(p.source === 'file' ? `記録の設定を読み込みました。同じファイル（${p.source_name ?? ''}）を選んで再生してください`
-      : p.source === 'mic' ? '記録の設定を読み込みました。マイクの音そのものは保存していないため、同じ音は再現できません' : '記録の設定を読み込みました。再生すると同じ計算をやり直します')
+      : p.source === 'mic' ? '記録の設定を読み込みました。マイクの音そのものは保存していないため、同じ音は再現できません' : preset.partial ? '記録の最初の設定を読み込みました。途中でつまみを動かした記録や、続きから始めた記録なので、まったく同じにはなりません' : '記録の設定を読み込みました。再生すると同じ計算をやり直します')
     restart(o)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset])
@@ -330,9 +360,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   if (media === 'plate') {
     if (top && top.rms_m > 1e-8) lines.push(`いちばん揺れているモード: ${top.f_hz.toFixed(0)}Hz（${modeName(top)}） ${len(top.rms_m)}`)
     // Steady tone: peak acceleration of the liveliest spot, in units of gravity.
-    if (source === 'tone' && playing && !sweeping && plateRms > 0) {
-      const G = (Math.SQRT2 * plateRms * (2 * Math.PI * hz) ** 2) / 9.81
-      lines.push(`いちばん揺れる場所の勢い: 重力の${sig(G)}倍（1倍を超えた場所で砂が跳ねる）`)
+    if (source === 'tone' && playing && !sweeping && st?.plate && st.plate.g > 0) {
+      lines.push(`いちばん揺れる場所の勢い: 重力の${sig(st.plate.g)}倍（1倍を超えた場所で砂が跳ねる）`)
     }
     if (st && st.t > 0) {
       lines.push(st.flying === 0
@@ -343,7 +372,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     if (w.rms > 2e-6) {
       lines.push(`波の高さ ${len(w.max)}・間隔 ${w.lambda_mm?.toFixed(1) ?? '–'}mm${w.responseHz ? `・揺れ ${w.responseHz.toFixed(1)}Hz` : ''}`)
       if (w.pairDeg !== null && w.pairShare !== null) {
-        lines.push(w.pairShare > 0.6 ? `強い波が2方向（${w.pairDeg.toFixed(0)}°で交差・全体の${Math.round(w.pairShare * 100)}%）` : `波の向きはまだ1組に決まっていません（上位2方向で${Math.round(w.pairShare * 100)}%）`)
+        lines.push(!settled(w.lambda_mm) ? `波の向きの組み合わせ: 未確定（${w.pairShare > 0.6 ? `いまは${w.pairDeg.toFixed(0)}°の2方向が${Math.round(w.pairShare * 100)}%。` : 'まだばらばらです。'}種や見る広さで変わります）`
+          : w.pairShare > 0.6 ? `強い波が2方向（${w.pairDeg.toFixed(0)}°で交差・全体の${Math.round(w.pairShare * 100)}%）` : `波の向きはまだ1組に決まっていません（上位2方向で${Math.round(w.pairShare * 100)}%）`)
       }
     } else lines.push('水面はほぼ平ら（波が育つ強さに届いていないか、育つ途中）')
   }
@@ -360,7 +390,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
 
   return (
     <div className="flex flex-col h-full">
-      <div ref={stage} className="relative shrink-0 mx-auto w-full max-w-[46vh] sm:max-w-[52vh] aspect-square">
+      <div ref={stage} className="relative shrink-0 mx-auto w-full max-w-[max(46vh,260px)] sm:max-w-[max(52vh,260px)] aspect-square">
         <canvas ref={canvas} width={360} height={360} role="img"
           aria-label={media === 'plate' ? '上から見た鋼の円板と砂' : '皿の底に映る水面の光'} className="w-full h-full block" />
         {media === 'plate' && (
@@ -502,7 +532,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
               </div>
             )}
             <div className="leading-relaxed">
-              この高さの音で育つはずの波の間隔（理論）: {((2000 * Math.PI) / rippleK(source === 'tone' ? hz : band)).toFixed(1)}mm。
+              {source === 'tone' ? 'この高さの音で' : `計算する範囲のいちばん高い音（${band}Hz）で`}育つはずの波の間隔（理論）: {((2000 * Math.PI) / rippleK(source === 'tone' ? hz : band)).toFixed(1)}mm。
               画像は、真上からの光が水面で曲がって皿の底に作る明暗です。壁のない水面なので、実物の皿で縁から出る弱い波は現れません。
             </div>
           </div>

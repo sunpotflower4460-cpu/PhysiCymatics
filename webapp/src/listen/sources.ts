@@ -1,6 +1,9 @@
 // sources.ts — where the sound comes from. Every source hands out plain samples
 // (full scale = 1); the SAME samples are played and used as the drive.
 // No source prefers, snaps to or boosts any frequency.
+// PUT-IN     : the sound. EMERGED : nothing. CLAIM-TIER : observed (microphone,
+//              file) / exact (tone).
+// FLOORS     : microphones and browsers colour the sound; stereo becomes mono.
 
 export interface SoundSource {
   readonly kind: 'tone' | 'file' | 'mic'
@@ -23,6 +26,11 @@ export class ToneSource implements SoundSource {
   sweep: { to: number; octPerS: number } | null = null
   onSweepEnd: (() => void) | null = null
   constructor(private readonly fs: number, hz: number) { this.f = this.target = hz }
+  /** Glide slowly upwards from the present pitch, or from `from` if given. */
+  startSweep(to: number, octPerS: number, from?: number): void {
+    if (from !== undefined) this.f = from
+    this.target = this.f; this.sweep = { to, octPerS }
+  }
   get hz(): number { return this.sweep ? this.f : this.target }
   pull(n: number): Float32Array {
     const out = new Float32Array(n); const g = 1 - Math.exp(-1 / (0.02 * this.fs))

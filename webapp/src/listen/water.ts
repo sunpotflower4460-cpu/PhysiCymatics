@@ -1,5 +1,8 @@
 // water.ts — water surface shaken by an arbitrary sound (host of native/water.c;
 // PUT-IN / EMERGED / FLOORS are stated there).
+// CLAIM-TIER : measured (within the model). The ambient ripples (seeded, rms set
+// by the caller) are an INPUT: they decide when waves become visible and take
+// part in deciding which directions win.
 import { mulberry32 } from '../simulation/sand'
 import { loadKernel, type Kernel } from '../native/load'
 import { N_WATER } from './caustics'

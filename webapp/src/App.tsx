@@ -14,8 +14,9 @@ const TIER_TEXT = { TIER1: '板・粒ごとの力学', TIER2: '水・波の方�
 const RESULT_LABEL: Record<string, [string, (v: number) => string]> = {
   physics_s: ['計算した時間', (v) => `${v.toFixed(1)}秒`],
   grains_left: ['残った砂', (v) => `${v}粒`],
-  top_mode_hz: ['最も揺れたモード', (v) => `${v.toFixed(0)}Hz`],
-  height_rms_m: ['波の高さ(rms)', (v) => `${(v * 1e6).toFixed(1)}µm`],
+  peak_at_s: ['最も揺れた時刻', (v) => `${v.toFixed(1)}秒`],
+  peak_mode_hz: ['そのときのモード', (v) => `${v.toFixed(0)}Hz`],
+  peak_height_m: ['波の高さ', (v) => `${(v * 1e6).toFixed(1)}µm`],
   wavelength_mm: ['波の間隔', (v) => `${v.toFixed(1)}mm`],
   response_hz: ['水の揺れ', (v) => `${v.toFixed(1)}Hz`],
   pair_angle_deg: ['2方向の角度', (v) => `${v.toFixed(0)}°`],
@@ -47,7 +48,7 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
               {Object.entries(r.result).filter(([k, v]) => v !== null && RESULT_LABEL[k] && !(k === 'mic_dropped_s' && !v)).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}</dd></div>
+                <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}{k === 'pair_angle_deg' && !r.result.pair_angle_settled && '（未確定）'}</dd></div>
               ))}
             </dl>
             <div className="flex gap-2 mt-1">
@@ -77,8 +78,8 @@ const DisciplineScreen = () => (
     <H>照合した結果</H>
     <ul className="list-disc pl-5 space-y-1">
       <li>板の揺れ：別の解き方（行列指数関数とベッセル関数）と、誤差1000万分の1未満で一致。</li>
-      <li>砂粒の道すじ：別に書いた参照計算と、0.1秒・最大15回の衝突のあとも100万分の1mmの桁で一致（強く跳ねる場合）。</li>
-      <li>152Hzで砂が輪に集まる速さと濃さ：最初の検証実験（c002）と同じ条件にすると、同じ値を再現。</li>
+      <li>砂粒の道すじ：別に書いた参照計算と、0.1秒・最大15回の衝突のあとも100万分の1mmの桁で一致（強く跳ねる場合・細かい刻み）。アプリで使う刻みでは、横のずれが0.1mm以内。</li>
+      <li>152Hzで砂が輪に集まる速さと濃さ：最初の検証実験（c002）と同じ条件にすると、ほぼ同じ値を再現（濃さ3.02倍、c002は3.03倍）。アプリでは、c002が仮定した「弱く跳ねた砂は止まる」という決まりを外しています。輪は同じ場所にできますが、濃さは約6倍、縁から落ちる砂は約44%（c002は24%）です。</li>
       <li>水が波立ち始める強さ：5つの高さの音で、既存の検証値（c003）と0.5%以内で一致。</li>
       <li>水の波の式：検証済みの計算（c005）と、誤差10万分の1未満で一致。</li>
     </ul>
@@ -91,6 +92,8 @@ const DisciplineScreen = () => (
       <li>研究中の計算では、転がる球は細長い粒と違う集まり方をしました。砂の形の影響はまだ確定していません。</li>
       <li>強く押すと砂の一部は中央にも残ります。使っている砂の式の性質で、実物で同じになるかは未確認です。</li>
       <li>板の振動は4.6kHzまでのモードで計算しています。板全体が動く分は含みません。</li>
+      <li>水面には、はじめから高さ0.1µmほどの不規則なさざ波を入れています（実物の水面にもある乱れの代わり）。波が見え始める時刻や、向きの決まり方はこれに左右されます。</li>
+      <li>波の向きの組み合わせは、440Hzのような細かい波で正方形になることだけ確かめてあります。低い音では「未確定」と表示します。</li>
       <li>水は壁のない正方形の繰り返しです。皿の縁の波、しぶき、浅い水の底の影響は含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
     </ul>
     <H>もとの理論</H>
@@ -123,7 +126,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('listen')
   const [intro, setIntro] = useState(() => !seen())
   const [preset, setPreset] = useState<Preset | null>(null)
-  const load = useCallback((r: RunRecord) => { setPreset({ settings: r.settings, nonce: Date.now() }); setTab('listen') }, [])
+  const load = useCallback((r: RunRecord) => { setPreset({ settings: r.settings, partial: r.changes.length > 0 || r.settings.continued_from_s !== undefined, nonce: Date.now() }); setTab('listen') }, [])
   useEffect(() => { document.title = 'PhysiCymatics — 音で動く板と水' }, [])
   return (
     <div className="w-full h-[100dvh] bg-black flex justify-center">

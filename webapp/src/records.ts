@@ -1,5 +1,7 @@
 // records.ts — the record room: every listening run leaves one ledger line on
 // this device (schema physicymatics.ledger.v0, see ledger/ledger.jsonl).
+// PUT-IN : settings. EMERGED : results as measured by the run. CLAIM-TIER :
+// measured. FLOORS : this device only, newest 200 runs; no sound is stored.
 import type { Media } from './listen/protocol'
 
 export interface RunSettings {

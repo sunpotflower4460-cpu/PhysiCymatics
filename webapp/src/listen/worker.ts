@@ -1,6 +1,9 @@
 // worker.ts — runs one physics instance (a shard of the sand, or the water).
+// PUT-IN     : ambient ripples of 0.1 um rms on the water, shutter = one frame.
+// EMERGED    : see native/sand.c, native/water.c. CLAIM-TIER : measured.
+// FLOORS     : those of the kernels; statistics cover the last ~0.24 s.
 import { DOF_MODE, NDOF, PLATE_A, PLATE_MODES } from './modalPlate'
-import { ListenSand, rmsAt } from './listenSand'
+import { G, ListenSand, rmsAt } from './listenSand'
 import { BandLimiter, WATER_N, WaterSurface, windowFor } from './water'
 import { MAP, type FromWorker, type PlateInfo, type ToWorker, type WaterInfo } from './protocol'
 
@@ -22,12 +25,13 @@ function plateInfo(s: ListenSand): PlateInfo | undefined {
     }
   }
   const rms = new Float32Array(MAP * MAP).fill(-1)
-  for (const c of mapPhi) rms[c.i] = rmsAt(cov, c.p)
+  let acc = 0
+  for (const c of mapPhi) { rms[c.i] = rmsAt(cov.q, c.p); acc = Math.max(acc, rmsAt(cov.a, c.p)) }
   const by = PLATE_MODES.map((m) => ({ ...m, rms_m: 0 }))
-  for (let j = 0; j < NDOF; j++) by[DOF_MODE[j]].rms_m += cov[j * NDOF + j]
+  for (let j = 0; j < NDOF; j++) by[DOF_MODE[j]].rms_m += cov.q[j * NDOF + j]
   for (const m of by) m.rms_m = Math.sqrt(m.rms_m)
   by.sort((a, b) => b.rms_m - a.rms_m)
-  return { rms, modes: by.slice(0, 3) }
+  return { rms, g: (Math.SQRT2 * acc) / G, modes: by.slice(0, 3) }
 }
 
 let water: WaterSurface | null = null
@@ -71,7 +75,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         for (let i = 0; i < n; i++) { xy[2 * i] = x[i]; xy[2 * i + 1] = y[i] }
         const state = Uint8Array.from(sand.state)
         let info: PlateInfo | undefined
-        if (lead && sand.time - lastInfo >= 0.2) { info = plateInfo(sand); lastInfo = sand.time }
+        if (lead && sand.time - lastInfo >= 0.239) { info = plateInfo(sand); lastInfo = sand.time }
         post({ type: 'frame', media: 'plate', id: m.id, start: sand.start, t: sand.time, xy, state,
           bounces: sand.bounces, busyMs: performance.now() - t0, info },
         [xy.buffer, state.buffer, ...(info ? [info.rms.buffer] : [])])
@@ -92,7 +96,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         queue = queue.slice(2 * steps)
         const light = shots ? fine.takeLight(shots) : null
         let info: WaterInfo | undefined
-        if (t0 - lastInfo >= 200) { info = waterInfo(water); lastInfo = t0 }
+        if (t0 - lastInfo >= 200 || water.broken) { info = waterInfo(water); lastInfo = t0 }
         post({ type: 'frame', media: 'water', id: m.id, t: water.t, light, size: fine.N, L: water.L,
           busyMs: performance.now() - t0, broken: water.broken, info }, light ? [light.buffer] : [])
       }

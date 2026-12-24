@@ -2,6 +2,7 @@
 // Host side of native/sand.c (see its header for PUT-IN / EMERGED / FLOORS):
 // feeds audio through ModalPlate, stores the plate trajectory of each 10 ms
 // block in wasm memory and lets the kernel march every grain through it.
+// CLAIM-TIER : measured (within the model).
 import { DOF_MODE, ModalPlate, NDOF, PLATE_A, PLATE_MODES, RADIAL } from './modalPlate'
 import { mulberry32 } from '../simulation/sand'
 import { loadKernel, type Kernel } from '../native/load'
@@ -122,17 +123,19 @@ export class ListenSand {
     new Float64Array(b, this.off.qa + o, NDOF).set(this.plate.qdd)
   }
 
-  /** Mean of q_a q_b since the last call (lower triangle), then reset. */
-  takeCov(): Float64Array | null {
+  /** Means of q_a q_b and qdd_a qdd_b since the last call (lower triangles). */
+  takeCov(): { q: Float64Array; a: Float64Array } | null {
     const n = this.k.sand_covn()
     if (!n) return null
-    const c = Float64Array.from(this.f64(this.k.sand_cov(), NDOF * NDOF), (v) => v / n)
+    const mean = (p: number) => Float64Array.from(this.f64(p, NDOF * NDOF), (v) => v / n)
+    const c = { q: mean(this.k.sand_cov()), a: mean(this.k.sand_cov_a()) }
     this.k.sand_cov_reset()
     return c
   }
 }
 
-/** rms displacement [m] of the plate at one point from modal second moments. */
+/** rms displacement (or acceleration) of the plate at one point from the second
+ *  moments of the modal displacements (or accelerations). */
 export function rmsAt(cov: Float64Array, phi: Float64Array): number {
   let s = 0
   for (let a = 0; a < NDOF; a++) {

@@ -37,7 +37,7 @@ static double *mq, *mv, *ma;
 // grains
 static double *X, *Y, *Z, *VX, *VY, *VZ, *CX, *CY, *PHI;
 static unsigned char *ST;
-static double *cov; static int covn;
+static double *cov, *covA; static int covn, covk;   // second moments of q and qdd
 static double cnt[4];           // bounces, detaches, cap hits, peak g bound
 // per grain scratch (compact)
 static double *P, *PX, *PY, *A, *B, *W, CM[32], SM[32];
@@ -60,7 +60,7 @@ EXPORT void sand_init(int nd, int nm, int ng, int mmax, int k, int n, double a,
   X = dalloc(n); Y = dalloc(n); Z = dalloc(n); VX = dalloc(n); VY = dalloc(n); VZ = dalloc(n);
   CX = dalloc(n); CY = dalloc(n); PHI = dalloc(n * nd * 3);
   ST = (unsigned char *)alloc(n);
-  cov = dalloc(nd * nd); covn = 0;
+  cov = dalloc(nd * nd); covA = dalloc(nd * nd); covn = covk = 0;
   cnt[0] = cnt[1] = cnt[2] = cnt[3] = 0;
 }
 EXPORT double *sand_tab(void) { return TAB; }
@@ -76,9 +76,10 @@ EXPORT double *sand_vy(void) { return VY; }
 EXPORT double *sand_vz(void) { return VZ; }
 EXPORT unsigned char *sand_state(void) { return ST; }
 EXPORT double *sand_cov(void) { return cov; }
+EXPORT double *sand_cov_a(void) { return covA; }
 EXPORT double *sand_counters(void) { return cnt; }
 EXPORT int sand_covn(void) { return covn; }
-EXPORT void sand_cov_reset(void) { covn = 0; for (int i = 0; i < ND * ND; i++) cov[i] = 0; }
+EXPORT void sand_cov_reset(void) { covn = 0; for (int i = 0; i < ND * ND; i++) cov[i] = covA[i] = 0; }
 
 // Phi_j, dPhi_j/dx, dPhi_j/dy: cubic Hermite in r, exact angular factors; the
 // gradient is the gradient of the interpolated value (one geometry).
@@ -308,11 +309,18 @@ EXPORT void sand_block(int collect) {
     march(i);
   }
   if (collect) {
-    for (int k = 0; k < K; k += 3) {
-      const double *q = Q + k*ND;
-      for (int a = 0; a < ND; a++) for (int b = 0; b <= a; b++) cov[a*ND + b] += q[a]*q[b];
+    // every third sample, starting one later each block: over three blocks every
+    // sample is used once, so no tone can beat with the stride
+    for (int k = covk; k < K; k += 3) {
+      const double *q = cQ + k*na, *w = cQA + k*na;
+      for (int a = 0; a < na; a++) {
+        if (act[a] < 0) continue;
+        double *c = cov + act[a]*ND, *d = covA + act[a]*ND;
+        for (int b = 0; b <= a; b++) { c[act[b]] += q[a]*q[b]; d[act[b]] += w[a]*w[b]; }
+      }
       covn++;
     }
+    covk = (covk + 1) % 3;
   }
   for (int j = 0; j < ND; j++) {
     Q[j] = Q[K*ND + j]; QD[j] = QD[K*ND + j]; QA[j] = QA[K*ND + j];

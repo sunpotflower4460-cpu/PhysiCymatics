@@ -5,6 +5,11 @@
 // and what is drawn are therefore the same samples at the same moment. When the
 // physics cannot keep up it is never sped up or skipped: the sound is muted and
 // the picture runs at the speed of the calculation, which is displayed.
+//
+// PUT-IN     : the order "compute, then play". EMERGED : nothing.
+// CLAIM-TIER : display/transport only; no physics here.
+// FLOORS     : pictures follow the sound by the browser's reported output
+//              latency; the microphone cannot wait, so lost sound is counted.
 import { PLATE_A } from './modalPlate'
 import type { FromWorker, Media, PlateInfo, ToWorker, WaterInfo } from './protocol'
 import { MicSource, type SoundSource } from './sources'
@@ -60,6 +65,7 @@ export class ListenEngine {
   private timer = 0
   private ring = new Float32Array(8192)
   private lastPeakT = 0
+  private nodes = new Set<AudioBufferSourceNode>()
   private droppedBefore = 0             // by microphones already released
   private muted = false
 
@@ -81,11 +87,22 @@ export class ListenEngine {
   async audio(): Promise<AudioContext> {
     if (!this.ctx) {
       this.ctx = new AudioContext({ sampleRate: FS, latencyHint: 'interactive' })
-      this.out = this.ctx.createGain(); this.out.gain.value = 0.25
-      this.out.connect(this.ctx.destination)
+      this.newOutput()
     }
-    if (this.ctx.state !== 'running') await this.ctx.resume()
+    await this.ctx.resume()
     return this.ctx
+  }
+  private newOutput(): void {
+    this.out = this.ctx!.createGain(); this.out.gain.value = 0.25
+    this.out.connect(this.ctx!.destination)
+  }
+  /** Drop everything scheduled but not yet heard (15 ms fade, no click). */
+  private hush(): void {
+    if (!this.ctx || !this.nodes.size) return
+    const t = this.ctx.currentTime
+    this.out!.gain.setTargetAtTime(0, t, 0.004)
+    this.nodes.forEach((n) => n.stop(t + 0.015)); this.nodes.clear()
+    this.newOutput()
   }
 
   setSource(s: SoundSource | null): void {
@@ -100,6 +117,7 @@ export class ListenEngine {
   reset(setup: Setup): void {
     this.setup = setup
     const gen = ++this.gen
+    this.hush()
     this.workers.forEach((w) => w.terminate())
     this.pending.clear(); this.ready = []; this.nextTime = 0; this.muted = false; this.ring.fill(0)
     this.droppedBefore = this.source instanceof MicSource ? -this.source.droppedS : 0
@@ -138,19 +156,25 @@ export class ListenEngine {
   async play(): Promise<void> {
     await this.audio()
     if (this.source instanceof MicSource) this.source.trim(0, false)
-    this.nextTime = 0; this.slowDebt = 0
+    this.slowDebt = 0
     this.status = { ...this.status, playing: true }
     this.onStatus(this.status)
     this.pump()
   }
 
-  /** Freezes time: neither the sound nor the physics advances. */
+  /** Freezes time: the audio clock stops, so sound already computed waits with
+   *  its pictures and continues seamlessly after play(). */
   pause(): void {
+    void this.ctx?.suspend()
     this.status = { ...this.status, playing: false }
     this.onStatus(this.status)
   }
 
-  private fail(m: string): void { this.pause(); this.onError(m) }
+  private fail(m: string): void {
+    this.pause()
+    if (this.source instanceof MicSource) this.setSource(null)
+    this.onError(m)
+  }
 
   private get chunk(): number {
     // Sand moves over many periods: 20 ms frames. Water needs a frame rate of
@@ -164,7 +188,8 @@ export class ListenEngine {
 
   private pump(): void {
     const s = this.source
-    if (!this.status.playing || !s || !this.ctx || this.status.broken) return
+    if (!this.status.playing || !s || !this.ctx) return
+    if (this.status.broken) { if (this.drained) this.pause(); return }
     const waiting = [...this.pending.keys()].filter((k) => k >= 0).length
     const lead = this.muted || this.slow < 1 || s.kind === 'mic' ? 0 : Math.max(0, this.nextTime - this.ctx.currentTime)
     let room = Math.max(0, 3 - waiting)
@@ -182,7 +207,7 @@ export class ListenEngine {
       }
       const x = s.pull(n)
       if (!x) {
-        if (s.ended && !this.pending.size && !this.ready.length) { this.pause(); this.onEnd() }
+        if (s.ended && !this.pending.size && this.drained) { this.pause(); this.onEnd() }
         return
       }
       const id = this.nextId++
@@ -206,7 +231,7 @@ export class ListenEngine {
     } else {
       p.view.light = m.light; p.view.size = m.size; p.view.L = m.L
       if (m.info) this.status.water = m.info
-      if (m.broken && !this.status.broken) { this.status.broken = true; this.pause() }
+      if (m.broken) this.status.broken = true
     }
     if (--p.left > 0) return
     this.pending.delete(m.id)
@@ -232,13 +257,28 @@ export class ListenEngine {
       if (this.nextTime < t0 + 0.01) this.nextTime = t0 + 0.08
       const b = ctx.createBuffer(1, x.length, FS); b.copyToChannel(x as Float32Array<ArrayBuffer>, 0)
       const n = ctx.createBufferSource(); n.buffer = b; n.connect(this.out!); n.start(this.nextTime)
+      this.nodes.add(n); n.onended = () => { this.nodes.delete(n); n.disconnect() }
       at = this.nextTime + (ctx.outputLatency || 0)
       this.nextTime += x.length / FS
     }
     this.ready.push({ at, view })
+    this.prune()
     s.muted = this.muted || this.slow < 1
     if (view.xy) { s.alive = alive; s.flying = flying }
     if (this.source instanceof MicSource) s.droppedS = this.droppedBefore + this.source.droppedS
+  }
+
+  /** Everything computed so far has been heard / is due on screen. */
+  private get drained(): boolean {
+    const t = this.ctx?.currentTime ?? 0
+    return this.ready.every((r) => r.at <= t)
+  }
+  /** Forget pictures overtaken by a newer due one. The display does it too, but
+   *  its animation frames stop while the tab is in the background. */
+  private prune(): void {
+    const t = this.ctx?.currentTime ?? 0
+    while (this.ready.length > 1 && this.ready[1].at <= t) this.ready.shift()
+    if (this.ready[0]?.at <= t) this.status.t = this.ready[0].view.t
   }
 
   private draw(now: number): void {

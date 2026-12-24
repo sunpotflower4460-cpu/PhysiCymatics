@@ -1,4 +1,8 @@
 // draw.ts — reads physics state and paints it. Never changes it, never eases it.
+// PUT-IN     : colours, exposure (fixed) and scale. EMERGED : nothing.
+// CLAIM-TIER : display of measured state.
+// FLOORS     : a grain is never drawn smaller than one device pixel; light is
+//              clipped at three times flat water; the light map is 128 x 128.
 import { PLATE_A } from './modalPlate'
 import { MAP, type PlateInfo } from './protocol'
 import type { View } from './engine'

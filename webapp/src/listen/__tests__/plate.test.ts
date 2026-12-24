@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { SOURCE_HASH as HS } from '../../native/sand.wasm'
 import { SOURCE_HASH as HW } from '../../native/water.wasm'
 import { SOURCE_HASH as HD } from '../../native/water64.wasm'
-import { ListenSand } from '../listenSand'
+import { ListenSand, rmsAt } from '../listenSand'
 
 const T = truth as unknown as {
   fs: number; force_n_per_fs: number; drive: [number, number]; v_stick: number; signal: number[]
@@ -146,5 +146,30 @@ describe('kernels', () => {
     for (const f of [...names.filter((n) => n.endsWith('.c')).sort(), ...names.filter((n) => n.endsWith('.h')).sort(), 'build.sh']) h.update(readFileSync(new URL(f, dir)))
     const want = h.digest('hex').slice(0, 16)
     for (const got of [HS, HW, HD]) expect(got).toBe(want)
+  })
+})
+
+describe('plate readouts', () => {
+  it('peak acceleration readout: right for a steady tone (4 kHz included) and while the old tone rings down', () => {
+    const peak = (f1: number, f2: number, wait: number) => {
+      const s = new ListenSand({ fs: 48000, count: 0, seed: 1 }); s.setDrive(0.05, 0.02); s.collectCov = true
+      const run = (f: number, sec: number) => s.feed(Float32Array.from({ length: Math.round(sec * 480) * 100 }, (_, i) => Math.sin((2 * Math.PI * f * i) / 48000)), 0.12)
+      run(f1, 3); run(f2, wait); s.takeCov(); run(f2, 0.24)
+      const c = s.takeCov()!; const phi = s.phi(0.05, 0.02).slice(0, NDOF)
+      return { shown: Math.SQRT2 * rmsAt(c.a, phi), old: Math.SQRT2 * rmsAt(c.q, phi) * (2 * Math.PI * f2) ** 2 }
+    }
+    const pl = new ModalPlate(48000); pl.setDrive(0.05, 0.02)
+    const p = new Float64Array(3 * NDOF); phiGrad(0.05, 0.02, p)
+    const exact = (f: number) => {                      // steady state, straight from the modal equation
+      const w = 2 * Math.PI * f; let re = 0; let im = 0
+      for (let j = 0; j < NDOF; j++) {
+        const a = pl.omega[j] ** 2 - w * w; const b = 2 * PLATE_ZETA * pl.omega[j] * w; const n = a * a + b * b
+        re += (p[j] * pl.b[j] * a) / n; im -= (p[j] * pl.b[j] * b) / n
+      }
+      return 0.12 * w * w * Math.hypot(re, im)
+    }
+    for (const f of [440, 1000, 4000]) expect(peak(f, f, 3).shown / exact(f)).toBeCloseTo(1, 1)
+    const r = peak(151.99, 3000, 0.2)
+    expect(r.old / r.shown).toBeGreaterThan(20)         // 2026-12: the old formula read thousands of g here
   })
 })

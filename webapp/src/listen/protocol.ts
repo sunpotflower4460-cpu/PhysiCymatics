@@ -1,4 +1,5 @@
 // protocol.ts — messages between the listening engine and its physics workers.
+// PUT-IN / EMERGED : nothing (data shapes). CLAIM-TIER : none. FLOORS : none.
 export type Media = 'plate' | 'water'
 
 export type ToWorker =
@@ -10,6 +11,9 @@ export type ToWorker =
 export interface PlateInfo {
   /** rms displacement map [m], MAP x MAP over the plate's bounding square */
   rms: Float32Array
+  /** largest rms acceleration anywhere on the map, times sqrt(2), in g: the peak
+   *  acceleration when the sound is one steady tone */
+  g: number
   /** strongest plate modes of the last interval */
   modes: { m: number; n: number; f_hz: number; rms_m: number }[]
 }

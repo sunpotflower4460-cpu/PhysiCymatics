@@ -1,5 +1,8 @@
 // analysis.ts — measurement of the incoming sound (display only; nothing here
 // feeds back into the physics).
+// PUT-IN     : Hann-windowed FFT of the samples; c003 thresholds (interpolated).
+// EMERGED    : nothing. CLAIM-TIER : measured.
+// FLOORS     : single-tone thresholds; mixtures of tones can start earlier/later.
 import { thresholdAt } from '../physics/faraday'
 
 /** In-place radix-2 FFT (power-of-two length). */
