@@ -21,6 +21,9 @@ export const bottomLoss = (k: number, d?: number) =>
 /** Angle between two wave directions, 0..90 deg. */
 export const pairAngle = (a: number, b: number) => { const d = Math.abs(a - b); return Math.min(d, 180 - d) }
 
+/** Below this rms height [m] the surface is called flat (the seeded ripples are 1e-7). */
+export const FLAT_RMS = 2e-6
+
 export interface WaterOptions {
   N: number; L: number; dt: number; seed: number
   /** rms height of the ambient ripples [m]; 0 switches them off */
@@ -38,6 +41,7 @@ export class WaterSurface {
   get t(): number { return this.done * this.dt }
   broken = false
   readonly kmax: number
+  private readonly depth?: number
   private readonly k: Kernel
   private readonly linSlope: number; private readonly maxSlope: number
   private readonly rng: () => number
@@ -81,6 +85,7 @@ export class WaterSurface {
         norm += this.kick[i] ** 2
       }
     }
+    this.depth = o.depth
     const amb = this.ambient = o.ambient ?? 0
     this.kickEvery = Math.max(1, Math.round(0.02 / dt))
     for (let i = 0; i < nn; i++) this.kick[i] *= (amb * nn) / Math.sqrt(norm)
@@ -142,13 +147,14 @@ export class WaterSurface {
   advance(a: ArrayLike<number>, steps: number, o = 0): void {
     const MAX = 1000
     while (steps > 0 && !this.broken) {
-      const n = Math.min(steps, MAX, this.kickEvery - this.sinceKick)
+      const n = Math.min(steps, MAX, this.kickEvery - this.sinceKick, this.toLook)
       const d = new Float64Array(this.k.memory.buffer, this.k.water_drive(), 2 * n + 1)
       for (let i = 0; i <= 2 * n; i++) d[i] = a[o + i]
       const done = this.k.water_steps(this.k.water_drive(), n, this.linSlope, this.maxSlope)
       this.done += done
       if (done < n || !Number.isFinite(this.hr[1])) { this.broken = true; return }
-      o += 2 * n; steps -= n; this.sinceKick += n
+      o += 2 * n; steps -= n; this.sinceKick += n; this.toLook -= n
+      if (!this.toLook) { this.look(); this.toLook = this.nextLook() }
       if (this.sinceKick === this.kickEvery) { this.watch(); if (this.ambient > 0) this.addAmbient(this.sinceKick * this.dt, false); this.sinceKick = 0 }
     }
   }
@@ -185,50 +191,80 @@ export class WaterSurface {
   }
 
   // ----- measurement (reads state only) -----
-  /** Strongest Fourier components as {k [1/m], deg, share of |h|^2}. */
+  private get view() { return this.views ??= { r: this.hr, i: this.hi, pr: this.pr, pi: this.pi } }
+  private views: { r: Float32Array | Float64Array; i: Float32Array | Float64Array; pr: Float32Array | Float64Array; pi: Float32Array | Float64Array } | null = null
+  /** Squared amplitude of one component, |h|^2 + (k/w)^2 |Phi|^2: the same at every
+   *  phase of a free wave, unlike |h|^2, which vanishes twice a period. */
+  private amp2(i: number, k: number): number {
+    if (!(k > 0)) return 0
+    const { r, i: im, pr, pi } = this.view
+    return r[i] ** 2 + im[i] ** 2 + (k * k / omegaOf(k) ** 2) * (pr[i] ** 2 + pi[i] ** 2)
+  }
+  /** Strongest Fourier components as {k [1/m], deg, share of amp2}. */
   peaks(top = 2): { i: number; k: number; deg: number; share: number }[] {
-    const { N, hr, hi } = this; const u = (2 * Math.PI) / this.L
+    const { N } = this; const u = (2 * Math.PI) / this.L
     const all: { i: number; k: number; deg: number; share: number }[] = []
     let sum = 0
     for (let a = 0; a <= N / 2; a++) for (let b = 0; b < N; b++) {
       if (a === 0 && (b === 0 || b > N / 2)) continue
-      const i = a * N + b; const p = hr[i] ** 2 + hi[i] ** 2
+      const i = a * N + b; const bx = b < N / 2 ? b : b - N; const k = u * Math.hypot(a, bx); const p = this.amp2(i, k)
       sum += p
       if (p > 0) {
-        const bx = b < N / 2 ? b : b - N
-        all.push({ i, k: u * Math.hypot(a, bx), deg: ((Math.atan2(a, bx) * 180) / Math.PI) % 180, share: p })
+        all.push({ i, k, deg: ((Math.atan2(a, bx) * 180) / Math.PI) % 180, share: p })
       }
     }
     all.sort((x, y) => y.share - x.share)
     return all.slice(0, top).map((q) => ({ ...q, share: q.share / sum }))
   }
 
-  /** Readouts at the highest crest so far (the height the screen shows). Looked at every ~20 ms of physics
-   *  time (never of wall time), so repeating a run repeats them exactly. */
-  best: { t: number; rms: number; max: number; slope: number; lambda_mm: number; deg: [number, number]; share: number } | null = null
+  /** Readouts at the highest crest so far. Every look happens after a fixed
+   *  number of steps (never by wall time), so repeating a run repeats them. */
+  best: { t: number; rms: number; max: number; lambda_mm: number } | null = null
+  /** Highest crest and rms height of the last 0.25-0.5 s: a standing wave passes
+   *  through flat twice a period, so a single instant says little. */
+  get crest() { return { max: Math.max(this.now.max, this.before.max), rms: Math.max(this.now.rms, this.before.rms) } }
+  private now = { t: 0, max: 0, rms: 0 }
+  private before = { t: 0, max: 0, rms: 0 }
+  /** Steps to the next look. The looks sit at n with frac(n*golden) < 1/7: about
+   *  one step in 7, and never locked to the phase of any wave. */
+  private toLook = 1
+  private nextLook(): number {
+    let n = 1
+    while (((this.done + n) * 0.6180339887498949) % 1 >= 1 / 7) n++
+    return n
+  }
+  private look(): void {
+    this.k.water_render()
+    const s = new Float64Array(this.k.memory.buffer, this.k.water_stat(), 8); const rms = s[1]; const max = s[2]
+    if (this.t - this.now.t >= 0.25) { this.before = this.now; this.now = { t: this.t, max: 0, rms: 0 } }
+    this.now.max = Math.max(this.now.max, max); this.now.rms = Math.max(this.now.rms, rms)
+    if (!(max > (this.best?.max ?? 0) * 1.002)) return
+    const p = this.peaks(1)[0]
+    if (p) this.best = { t: this.t, rms, max, lambda_mm: (2000 * Math.PI) / p.k }
+  }
+
   /** Physics time since which the same two directions (within 3 deg) have carried
    *  more than 60 % of the surface; null while they do not. */
   steadyFrom: number | null = null
   private steadyDeg = 0
+  /** Physics time at which long waves first held more than 20 % of a surface that
+   *  is no longer flat; stays until the water is refilled. */
+  longFrom: number | null = null
   private watch(): void {
-    const r = this.render()
     const [u, v] = this.peaks(2)
     const deg = u && v ? pairAngle(u.deg, v.deg) : 0
     if (!u || !v || u.share + v.share <= 0.6) this.steadyFrom = null
     else if (this.steadyFrom === null || Math.abs(deg - this.steadyDeg) > 3) { this.steadyFrom = this.t; this.steadyDeg = deg }
-    if (!(r.max > (this.best?.max ?? 0) * 1.002)) return
-    const p = u; const q = v
-    if (p && q) this.best = { t: this.t, rms: r.rms, max: r.max, slope: r.maxSlope, lambda_mm: (2000 * Math.PI) / p.k, deg: [p.deg, q.deg], share: p.share + q.share }
+    if (this.longFrom === null && this.crest.rms > FLAT_RMS && this.longShare() > 0.2) this.longFrom = this.t
   }
 
-  /** Share of |h|^2 in waves too long to trust: outside the deep-water equations
-   *  (kh < 3), or fewer than 3 across the window, where the window picks them. */
-  longShare(depth: number): number {
-    const { N, hr, hi } = this; let lo = 0; let all = 0
+  /** Share of waves too long to trust: outside the deep-water equations (kh < 3),
+   *  or fewer than 3 across the window, where the window picks them. */
+  longShare(): number {
+    const { N } = this; const u = (2 * Math.PI) / this.L; let lo = 0; let all = 0
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
-      const k = ((2 * Math.PI) / this.L) * Math.hypot(a < N / 2 ? a : a - N, b < N / 2 ? b : b - N)
-      const e = hr[a * N + b] ** 2 + hi[a * N + b] ** 2
-      all += e; if (k * depth < 3 || k * this.L < 6 * Math.PI) lo += e
+      const k = u * Math.hypot(a < N / 2 ? a : a - N, b < N / 2 ? b : b - N); const e = this.amp2(a * N + b, k)
+      all += e; if (k * (this.depth ?? Infinity) < 3 || k < 3.001 * u) lo += e
     }
     return all > 0 ? lo / all : 0
   }

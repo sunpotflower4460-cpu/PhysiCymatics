@@ -43,12 +43,12 @@ let depth = 0.02
 function waterInfo(w: WaterSurface): WaterInfo {
   const r = w.render(); const p = w.peaks(2)
   const visible = r.rms > 0
-  const b = w.best
+  const b = w.best; const c = w.crest
   return {
-    rms: r.rms, max: r.max, slope: r.maxSlope, nonlinear: r.nonlinear,
+    rms: c.rms, max: c.max, slope: r.maxSlope, nonlinear: r.nonlinear,
     lambda_mm: visible && p[0] ? (2000 * Math.PI) / p[0].k : null, responseHz: w.responseHz(),
     best: b && { t: b.t, rms: b.rms, max: b.max, lambda_mm: b.lambda_mm },
-    steadyS: w.steadyFrom === null ? 0 : w.t - w.steadyFrom, longShare: w.longShare(depth),
+    steadyS: w.steadyFrom === null ? 0 : w.t - w.steadyFrom, longShare: w.longShare(), longFrom: w.longFrom,
     pairDeg: p.length > 1 ? pairAngle(p[0].deg, p[1].deg) : null, pairShare: p.length > 1 ? p[0].share + p[1].share : null,
   }
 }

@@ -51,7 +51,7 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
                 <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}{k === 'end_angle_deg' && !r.result.end_angle_settled && '（未確定）'}</dd></div>
               ))}
             </dl>
-            {(r.result.end_long_wave_share ?? 0) > 0.2 && <p className="text-[12px] text-[var(--signal)]">終わりのほうは長い波が育っていました（見る範囲の大きさに左右されるので、終わりの形は信頼できません）</p>}
+            {r.result.long_waves_from_s != null && <p className="text-[12px] text-[var(--signal)]">{(r.result.long_waves_from_s as number).toFixed(1)}秒から長い波が育っていました（見る範囲の大きさに左右されるので、それ以降の値と形は信頼できません）</p>}
             {r.result.broken === 1 && <p className="text-[12px] text-[var(--signal)]">水面の傾きが45°を超えて停止（計算の範囲外）。上の値は目安になりません</p>}
             <div className="flex gap-2 mt-1">
               <button onClick={() => onLoad(r)} className="flex-1 min-h-[40px] rounded border border-[var(--hair)] text-[13px]">この設定で始める</button>
@@ -96,7 +96,7 @@ const DisciplineScreen = () => (
       <li>板の振動は4.6kHzまでのモードで計算しています。板全体が動く分は含みません。</li>
       <li>水面には、はじめから高さ0.1µmほどの不規則なさざ波を入れています（実物の水面にもある乱れの代わり）。波が見え始める時刻や、向きの決まり方はこれに左右されます。</li>
       <li>波の向きの組み合わせは、440Hzのような細かい波で正方形になることだけ確かめてあります。低い音では「未確定」と表示します。</li>
-      <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（60Hzでは強さにより10秒〜1分ほど）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
+      <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（60Hzでは強さと種により10秒〜2分ほど）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
       <li>水は壁のない正方形の繰り返しです。皿の縁の波、しぶき、浅い水の底の影響は含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
     </ul>
     <H>もとの理論</H>

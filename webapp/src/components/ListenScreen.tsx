@@ -10,7 +10,7 @@ import { decodeFile, FileSource, MicSource, ToneSource } from '../listen/sources
 import { PLATE_A, PLATE_MODES } from '../listen/modalPlate'
 import { drawPlate, drawSpectrum, drawWater, plateMap } from '../listen/draw'
 import { DEPTH, LEVEL0, type SourceKind } from '../listen/defaults'
-import { rippleK, WATER, windowFor } from '../listen/water'
+import { FLAT_RMS, rippleK, WATER, windowFor } from '../listen/water'
 import { strongestForWater } from '../listen/analysis'
 import { thresholdAt } from '../physics/faraday'
 import type { Media, PlateInfo, WaterInfo } from '../listen/protocol'
@@ -108,9 +108,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     r.saved = true
     const s = e.status; const best = r.best; const live2 = s.water
     // below these the live screen calls the plate / the water still
-    const w = best?.water && best.water.rms > 2e-6 ? best.water : null
+    const w = best?.water && best.water.rms > FLAT_RMS ? best.water : null
     const m = best?.plate && best.plate.modes[0].rms_m > 1e-8 ? best.plate.modes[0] : null; const at = w || m ? best!.t : null
-    const moving = w && live2 && live2.rms > 2e-6 ? live2 : null; const dropped = s.droppedS - r.droppedBefore
+    const moving = w && live2 && live2.rms > FLAT_RMS ? live2 : null; const dropped = s.droppedS - r.droppedBefore
     const pl = r.settings.media === 'plate'
     const name = r.settings.source === 'tone' ? `${r.settings.hz?.toFixed(1)}${r.changes.some((c) => c[1] === 'hz' || c[1].startsWith('sweep')) ? `→${live.current.hz.toFixed(1)}` : ''}Hz` : r.settings.source === 'mic' ? 'マイク' : `ファイル ${r.settings.source_name ?? ''}`
     const now = new Date()
@@ -120,7 +120,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
       summary: `${pl ? '板と砂' : '水'}・${name}・${own.toFixed(1)}秒`, settings: r.settings, changes: r.changes,
       result: pl
         ? { physics_s: own, grains_left: s.alive, grains: s.count, peak_at_s: at, peak_mode_hz: m?.f_hz ?? null, peak_mode_rms_m: m?.rms_m ?? null, mic_dropped_s: dropped }
-        : { physics_s: own, peak_at_s: at, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: moving?.responseHz ?? null, end_angle_deg: moving?.pairDeg ?? null, end_angle_share: moving?.pairShare ?? null, end_angle_settled: moving && settled(moving) ? 1 : 0, end_long_wave_share: moving?.longShare ?? null, broken: s.broken ? 1 : 0, mic_dropped_s: dropped },
+        : { physics_s: own, peak_at_s: at, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: moving?.responseHz ?? null, end_angle_deg: moving?.pairDeg ?? null, end_angle_share: moving?.pairShare ?? null, end_angle_settled: moving && settled(moving) ? 1 : 0, long_waves_from_s: live2?.longFrom ?? null, broken: s.broken ? 1 : 0, mic_dropped_s: dropped },
     })
     if (!ok) setNote('記録を端末に保存できませんでした（保存領域がありません）')
   }, [])
@@ -311,7 +311,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const from = s.hz > 3000 ? 60 : undefined
     if (from) change('hz', from)
     s.startSweep(4600, 1 / 20, from)
-    s.onSweepEnd = () => setSweeping(false)
+    s.onSweepEnd = () => { live.current.hz = s.hz; setHz(s.hz); setHzText(s.hz.toFixed(1)); setSweeping(false) }
     change('sweep_oct_per_s', 1 / 20)
     setSweeping(true)
   }
@@ -383,7 +383,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
         : `跳ねている砂 ${Math.round((100 * st.flying) / Math.max(1, st.alive))}%・縁から落ちた砂 ${st.count - st.alive}粒`)
     }
   } else if (w && st && st.t > 0) {
-    if (w.rms > 2e-6) {
+    if (w.rms > FLAT_RMS) {
       lines.push(`波の高さ ${len(w.max)}・間隔 ${w.lambda_mm?.toFixed(1) ?? '–'}mm${w.responseHz ? `・揺れ ${w.responseHz.toFixed(1)}Hz` : ''}`)
       if (w.pairDeg !== null && w.pairShare !== null) {
         lines.push(!settled(w) ? `波の向きの組み合わせ: 未確定（${w.pairShare > 0.6 ? `いまは${w.pairDeg.toFixed(0)}°の2方向が${Math.round(w.pairShare * 100)}%。` : 'まだばらばらです。'}時間・種・見る広さで変わります）`
@@ -394,7 +394,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const warn: string[] = []
   if (st?.broken) warn.push('水面の傾きが45°を超えました。波が砕ける域は計算の範囲外なので止めました。強さを下げてからやり直してください')
   else if (w && media === 'water' && w.slope > 0.5) warn.push('波がかなり急です。弱い非線形を前提とする式の目安を外れています')
-  if (w && media === 'water' && w.rms > 2e-6 && w.longShare > 0.2) warn.push(`長い波が育っています（全体の${Math.round(w.longShare * 100)}%）。見る範囲に数個しか入らない波で、どれが育つかは枠の大きさに左右されます。ここから先の形は信頼できません。水を張り直すと最初から見られます`)
+  if (w && media === 'water' && w.longFrom !== null) warn.push(`${w.longFrom.toFixed(0)}秒から長い波が育っています（いま全体の${Math.round(w.longShare * 100)}%）。見る範囲に数個しか入らない波で、どれが育つかは枠の大きさに左右されます。ここから先の形は信頼できません。水を張り直すと最初から見られます`)
   if (media === 'plate' && plateRms > 3.5e-4) warn.push('板のたわみが板厚の半分を超えています。小さなたわみを前提とする式の目安を外れています')
   if (st && st.peak >= 0.99 && source !== 'tone') warn.push('音が最大値に張り付いています（音割れ）')
   if (st && st.droppedS > 0) warn.push(`計算が追いつかず、マイク音を合計${st.droppedS.toFixed(1)}秒ぶん聞き逃しました。${media === 'plate' ? '砂の粒を減らす' : '「見る広さ」を広いほうにする'}と追いつきやすくなります`)

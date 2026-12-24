@@ -106,14 +106,29 @@ describe('water equations', () => {
   it('the first setting a user meets shows its ripples for 30 s before long waves take over', () => {
     const f = 60; const win = windowFor(f, 48000); const dt = (2 * win.stride) / 48000
     const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12345, ambient: 1e-7, depth: DEPTH })
+    const b = new BandLimiter(48000, f, win.stride); let q = [0]; const src = new ToneSource(48000, f)
     let worst = 0
-    for (let s = 0; s < 6; s++) {
-      drive(w, Math.round(5 / dt), (t) => LEVEL0.water.tone * Math.sin(2 * Math.PI * f * t))
-      if (s > 1) worst = Math.max(worst, w.longShare(DEPTH))
+    for (let s = 0; s < 30 * 60; s++) {                          // fed exactly as the app feeds it
+      b.push(src.pull(800), LEVEL0.water.tone, q); const n = (q.length - 1) >> 1
+      w.advance(q, n); q = q.slice(2 * n)
+      if (s > 600) worst = Math.max(worst, w.longShare())
     }
+    expect(w.longFrom).toBeNull()
     expect(w.broken).toBe(false)
-    expect(w.render().rms).toBeGreaterThan(5e-5)
+    expect(w.crest.rms).toBeGreaterThan(5e-5)
     expect(worst).toBeLessThan(0.05)
+  }, 120000)
+  it('measures the wave and not the instant: crest, share and pair hold at every phase', () => {
+    for (const [f, a] of [[200, 13], [440, 40]]) {              // 200 Hz: response locked to a 20 ms clock
+      const win = windowFor(f, 48000); const dt = (2 * win.stride) / 48000
+      const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12345, ambient: 1e-7, depth: DEPTH })
+      const sound = (t: number) => a * Math.sin(2 * Math.PI * f * t)
+      let highest = 0
+      drive(w, Math.round(4 / dt), sound)
+      for (let i = 0; i < 400; i++) { drive(w, 1, sound); const s = w.peaks(2); highest = Math.max(highest, w.render().max); expect(s[0].share + s[1].share).toBeGreaterThan(0.5) }
+      expect(w.crest.max / highest).toBeGreaterThan(0.93)
+      expect(w.best!.max).toBeGreaterThan(0.93 * highest)
+    }
   }, 120000)
   it('stops with a flag instead of drawing a breaking wave', () => {
     const w = new WaterSurface({ N: 32, L: 0.05, dt: 1 / 2000, seed: 2, ambient: 1e-5 })

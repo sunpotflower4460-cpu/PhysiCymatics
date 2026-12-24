@@ -35,6 +35,8 @@ export interface WaterInfo {
   steadyS: number
   /** share of waves too long to trust (kh < 3, or < 3 across the window) */
   longShare: number
+  /** when they first held over 20 %, since the water was filled [s] */
+  longFrom: number | null
 }
 export interface WaterFrame {
   type: 'frame'; media: 'water'; id: number; t: number
