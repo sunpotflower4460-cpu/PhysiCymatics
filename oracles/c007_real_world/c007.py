@@ -5,15 +5,19 @@ PUT-IN     : measured values copied from the papers named in each entry (tables
              the paper's own geometry and liquid; c001 free-edge disc equation;
              c003 water onset 4 g w0/(k tanh kh); damping of
                clean : 2 nu k^2 (+ c003 floor friction)
-               film  : clean + (k/2) sqrt(nu w/2) coth kh, the Stokes layer under
-                       a surface that cannot stretch (dirt/surfactant film).
+               film  : (k/2) sqrt(nu w/2) coth kh + nu k^2/4 (+ floor), a surface
+                       that cannot stretch (dirt/surfactant film). nu k^2/4
+                       replaces 2 nu k^2; both are expansions of the exact
+                       root checked by rigid_root().
              NOTHING is fitted here. Al modulus 69 GPa is a handbook value.
 EMERGED    : how far prediction and measurement are apart.
 CLAIM-TIER : measured (theirs) vs measured-within-model (ours).
 FLOORS     : other people's dishes, not ours; surface tension of dirty water
              differs from lab to lab (28-73 mN/m) and moves the wavelength; onset
              found by raising the drive reads high (waiting time); the film
-             formula is the limit of a completely rigid film.
+             formula is the limit of a completely rigid film; 7 of the 12 bare-water
+             onsets come from one paper whose authors had already found that this
+             kind of friction fits their data.
 Run: python oracles/c007_real_world/c007.py   -> c007_result.json
 """
 import json
@@ -34,7 +38,7 @@ SRC = {
     "waves": "arXiv:1603.02654, Table III (attenuation of travelling ripples, sigma 60 mN/m)",
     "anu": "arXiv:1403.7880 (water + 2-10 % milk + surfactant, 178 mm dish, 30 mm deep)",
     "mit": "arXiv:2205.01627, Methods (deionised water 1 cSt, 1.7 mm deep, 158 mm bath)",
-    "madrid": "arXiv:2007.11914, Suppl. Table T1 (ultrapure water, 200 mm dish, 20 mm deep)",
+    "madrid": "arXiv:2007.11914, Suppl. Tables T1, T2 (ultrapure water, with and without surfactant, 200 mm dish, 20 mm deep)",
     "chladni": "Entropy 26(3):264, PMC10969725",
 }
 
@@ -48,8 +52,19 @@ def k_of(f_wave, h, sigma, rho=998.0):
 
 def damping(k, w, h, nu, film):
     s = np.sqrt(nu * w / 2)
-    g = 2 * nu * k * k + k * s / np.sinh(min(2 * k * h, 300))
-    return g + (0.5 * k * s / np.tanh(min(k * h, 50)) if film else 0.0)
+    floor = k * s / np.sinh(min(2 * k * h, 300))
+    if film:
+        return 0.5 * k * s / np.tanh(min(k * h, 50)) + 0.25 * nu * k * k + floor
+    return 2 * nu * k * k + floor
+
+
+def rigid_root(k, w0, nu):
+    """Exact decaying root of linear Navier-Stokes under an inextensible deep
+    surface: n^2 + w0^2 (1 - k/m) = 0, m^2 = k^2 + n/nu. Returns the decay rate."""
+    n = 1j * w0
+    for _ in range(200):
+        n = 1j * w0 * np.sqrt(1 - k / np.sqrt(k * k + n / nu))
+    return float(-n.real)
 
 
 def onset(f, h, sigma, nu, film):
@@ -59,11 +74,21 @@ def onset(f, h, sigma, nu, film):
 
 
 def water():
-    out = {"onset_ms2": [], "damping_per_s": [], "wavelength_mm": []}
+    out = {"onset_ms2": [], "onset_soap_ms2": [], "onset_excluded_ms2": [], "damping_per_s": [], "wavelength_mm": []}
     rows = [("sheet", f, a * G, .010, .028, 1.0e-6) for f, a in
             ((30, .210), (40, .330), (50, .497), (60, .544), (70, .690), (80, .812), (90, .832))]
     rows += [("anu", 60, .6 * G, .030, .0728, 1.0e-6), ("mit", 140, 1.830 * G, .0017, .0728, 1.0e-6)]
     rows += [("madrid", f, a, .020, .072, 1.0e-6) for f, a in ((47, 2.0), (60, 2.3), (73, 3.0))]
+    soap = [("aescin", f, a, .040) for f, a in ((35, .5), (47, 1.6), (60, 3.0), (73, 5.0))]
+    soap += [("CTAB 0.1 mM", 47, 4.1, .062), ("CTAB 1 mM", 47, 6.7, .055)]
+    low = [("bare", f, a, .072) for f, a in ((10, .001), (15, .002), (25, .006), (35, .01))]
+    low += [("aescin", f, a, .040) for f, a in ((10, .001), (15, .02), (25, .04))]
+    for key, group in (("onset_soap_ms2", soap), ("onset_excluded_ms2", low)):
+        for liquid, f, a, sig in group:
+            c, m = onset(f, .020, sig, 1.0e-6, False), onset(f, .020, sig, 1.0e-6, True)
+            out[key].append(dict(source="madrid", liquid=liquid, drive_hz=f, measured=a, clean=round(c, 3),
+                                 film=round(m, 3), measured_over_clean=round(a / c, 4),
+                                 measured_over_film=round(a / m, 4)))
     for src, f, a, h, sig, nu in rows:
         c, m = onset(f, h, sig, nu, False), onset(f, h, sig, nu, True)
         out["onset_ms2"].append(dict(source=src, drive_hz=f, measured=round(a, 3), clean=round(c, 3),
@@ -113,8 +138,8 @@ def plate():
 NOT_USED = [
     dict(source="chladni", why="24 cm and 18 cm acrylic discs peak at nearly the same 158/160 Hz; a free disc "
          "scales as 1/a^2 (x1.78): the peaks are not those of the plate alone"),
-    dict(source="madrid", why="its 10-35 Hz onsets (0.001-0.01 m/s^2) lie 26-46 times below the clean-surface "
-         "minimum; not explained, so not used"),
+    dict(source="madrid", why="its 10-35 Hz bare-water and 10-25 Hz aescin onsets lie far BELOW even the clean-surface "
+         "minimum; not explained; listed under onset_excluded_ms2 and left out of the summary"),
     dict(source="mit", why="its wavelength 4.60 mm is given next to the dispersion relation and may be computed, "
          "so only the onset is used"),
 ]
@@ -123,9 +148,12 @@ NOT_USED = [
 def summary(w, p):
     o = [r["measured_over_film"] for r in w["onset_ms2"]]
     c = [r["measured_over_clean"] for r in w["onset_ms2"]]
+    s = [r["measured_over_film"] for r in w["onset_soap_ms2"]]
+    x = [r["measured_over_clean"] for r in w["onset_excluded_ms2"]]
     g = [r["measured_over_film"] for r in w["damping_per_s"]]
     thin = [r for r in p["fundamental"] if r["radius_over_thickness"] > 10][0]
-    return dict(onset_measured_over_clean=[min(c), max(c)], onset_measured_over_film=[min(o), max(o)],
+    return dict(soap_measured_over_film=[min(s), max(s)], excluded_measured_over_clean=[min(x), max(x)],
+                onset_measured_over_clean=[min(c), max(c)], onset_measured_over_film=[min(o), max(o)],
                 onset_film_median=round(float(np.median(o)), 2), onset_clean_median=round(float(np.median(c)), 2),
                 damping_measured_over_film=[min(g), max(g)],
                 thinnest_disc_measured_over_model=thin["measured_over_model"])

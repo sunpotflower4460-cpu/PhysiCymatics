@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import c007 from '../../../../oracles/c007_real_world/c007_result.json'
 import { onsetAt } from '../analysis'
 import { DEPTH } from '../defaults'
-import { filmLoss, pairAngle, rippleK, WATER, WaterSurface, windowFor } from '../water'
+import { pairAngle, rippleK, WATER, waveLoss, WaterSurface, windowFor } from '../water'
 
 /** drive w with a(t) for n steps from its current time */
 const drive = (w: WaterSurface, n: number, a: (t: number) => number) =>
@@ -24,7 +24,9 @@ describe('ordinary water', () => {
     }
     const row = c007.water.onset_ms2.find((r) => r.source === 'madrid' && r.drive_hz === 60)!   // same 2 cm dish
     expect(onsetAt(60, DEPTH, true) / row.film).toBeCloseTo(1, 1)
-    expect(filmLoss(100, 0.02)).toBeGreaterThan(filmLoss(100))
+    const r = c007.water.damping_per_s.find((q) => q.wave_hz === 33)!                           // sigma 60 mN/m there
+    const s0 = WATER.sigma; WATER.sigma = 0.06
+    try { expect(waveLoss(rippleK(66), Infinity, true) / r.film).toBeCloseTo(1, 1); expect(waveLoss(rippleK(66)) / r.clean).toBeCloseTo(1, 1) } finally { WATER.sigma = s0 }
   })
   it('90 Hz ordinary water settles on two crossed waves at 90 deg, as photographed in arXiv:2605.18273', () => {
     const s0 = WATER.sigma; WATER.sigma = 0.028                 // surface tension fitted by that paper
@@ -32,7 +34,7 @@ describe('ordinary water', () => {
       for (const [seed, size] of [[1, 1], [3, 0.93]]) {
         const f = 90; const win = windowFor(f, 48000); const dt = (2 * win.stride) / 48000
         const w = new WaterSurface({ N: 64, L: win.L * size, dt, seed, ambient: 1e-7, depth: 0.01, film: true })
-        drive(w, Math.round(9 / dt), (t) => 12.9 * Math.sin(2 * Math.PI * f * t))
+        drive(w, Math.round(9 / dt), (t) => 9.4 * Math.sin(2 * Math.PI * f * t))
         const [p, q] = w.peaks(2)
         expect(w.broken).toBe(false)
         expect(pairAngle(p.deg, q.deg)).toBeGreaterThan(85); expect(p.share + q.share).toBeGreaterThan(0.9)

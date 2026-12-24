@@ -18,16 +18,19 @@ export const omegaOf = (k: number) => Math.sqrt(WATER.g * k + (WATER.sigma / WAT
 export const bottomLoss = (k: number, d?: number) =>
   d && k > 0 ? (k * Math.sqrt(WATER.nu * omegaOf(k) / 2)) / Math.sinh(Math.min(700, 2 * k * d)) : 0
 
-/** Amplitude decay rate [1/s] from the Stokes layer under a surface that cannot
- *  stretch, (k/2) sqrt(nu w/2) coth kd: the thin film of dirt that ordinary water carries.
- *  Judge: published measurements in oracles/c007_real_world. */
-export const filmLoss = (k: number, d = Infinity) =>
-  (k > 0 ? ((k / 2) * Math.sqrt((WATER.nu * omegaOf(k)) / 2)) / Math.tanh(k * d) : 0)
+/** Amplitude decay rate [1/s] of a free ripple (weak viscosity).
+ *  clean: 2 nu k^2, the surface slides freely.
+ *  film : (k/2) sqrt(nu w/2) coth kd + nu k^2/4, the surface cannot stretch (the
+ *  thin film of dirt ordinary water carries). The second term REPLACES 2 nu k^2:
+ *  both follow from n^2 + w0^2 (1 - k/m) = 0, m^2 = k^2 + n/nu, solved exactly in
+ *  oracles/c007_real_world, which also holds the published measurements. */
+export const waveLoss = (k: number, d = Infinity, film = false) => (k > 0
+  ? (film ? ((k / 2) * Math.sqrt((WATER.nu * omegaOf(k)) / 2)) / Math.tanh(k * d) + (WATER.nu * k * k) / 4 : 2 * WATER.nu * k * k)
+    + (d < Infinity ? bottomLoss(k, d) : 0) : 0)
 
 /** How much harder a dish must be shaken at f [Hz] when the film is there. */
 export const filmFactor = (f: number, depth: number) => {
-  const k = rippleK(f); const c = 2 * WATER.nu * k * k + bottomLoss(k, depth)
-  return (c + filmLoss(k, depth)) / c
+  const k = rippleK(f); return waveLoss(k, depth, true) / waveLoss(k, depth)
 }
 
 /** Angle between two wave directions, 0..90 deg. */
@@ -84,7 +87,7 @@ export class WaterSurface {
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const i = a * N + b
       const kv = Math.hypot(kx(a), kx(b)); const w = omegaOf(kv)
-      const loss = 2 * WATER.nu * kv * kv + bottomLoss(kv, o.depth) + (o.film ? filmLoss(kv, o.depth) : 0)
+      const loss = waveLoss(kv, o.depth, o.film)
       T[o0 + i] = kx(b)
       for (const [j, h] of [[1, dt / 2], [4, dt]]) {
         const e = Math.exp(-loss * h)

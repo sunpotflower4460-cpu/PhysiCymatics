@@ -6,7 +6,7 @@
   "waves": "arXiv:1603.02654, Table III (attenuation of travelling ripples, sigma 60 mN/m)",
   "anu": "arXiv:1403.7880 (water + 2-10 % milk + surfactant, 178 mm dish, 30 mm deep)",
   "mit": "arXiv:2205.01627, Methods (deionised water 1 cSt, 1.7 mm deep, 158 mm bath)",
-  "madrid": "arXiv:2007.11914, Suppl. Table T1 (ultrapure water, 200 mm dish, 20 mm deep)",
+  "madrid": "arXiv:2007.11914, Suppl. Tables T1, T2 (ultrapure water, with and without surfactant, 200 mm dish, 20 mm deep)",
   "chladni": "Entropy 26(3):264, PMC10969725"
  },
  "water": {
@@ -16,108 +16,242 @@
     "drive_hz": 30,
     "measured": 2.06,
     "clean": 0.388,
-    "film": 1.683,
+    "film": 1.343,
     "measured_over_clean": 5.3,
-    "measured_over_film": 1.22
+    "measured_over_film": 1.53
    },
    {
     "source": "sheet",
     "drive_hz": 40,
     "measured": 3.237,
     "clean": 0.69,
-    "film": 2.682,
+    "film": 2.078,
     "measured_over_clean": 4.69,
-    "measured_over_film": 1.21
+    "measured_over_film": 1.56
    },
    {
     "source": "sheet",
     "drive_hz": 50,
     "measured": 4.876,
     "clean": 1.052,
-    "film": 3.836,
+    "film": 2.916,
     "measured_over_clean": 4.63,
-    "measured_over_film": 1.27
+    "measured_over_film": 1.67
    },
    {
     "source": "sheet",
     "drive_hz": 60,
     "measured": 5.337,
     "clean": 1.47,
-    "film": 5.13,
+    "film": 3.844,
     "measured_over_clean": 3.63,
-    "measured_over_film": 1.04
+    "measured_over_film": 1.39
    },
    {
     "source": "sheet",
     "drive_hz": 70,
     "measured": 6.769,
     "clean": 1.939,
-    "film": 6.551,
+    "film": 4.854,
     "measured_over_clean": 3.49,
-    "measured_over_film": 1.03
+    "measured_over_film": 1.39
    },
    {
     "source": "sheet",
     "drive_hz": 80,
     "measured": 7.966,
     "clean": 2.457,
-    "film": 8.091,
+    "film": 5.942,
     "measured_over_clean": 3.24,
-    "measured_over_film": 0.98
+    "measured_over_film": 1.34
    },
    {
     "source": "sheet",
     "drive_hz": 90,
     "measured": 8.162,
     "clean": 3.021,
-    "film": 9.745,
+    "film": 7.101,
     "measured_over_clean": 2.7,
-    "measured_over_film": 0.84
+    "measured_over_film": 1.15
    },
    {
     "source": "anu",
     "drive_hz": 60,
     "measured": 5.886,
     "clean": 1.101,
-    "film": 4.761,
+    "film": 3.797,
     "measured_over_clean": 5.35,
-    "measured_over_film": 1.24
+    "measured_over_film": 1.55
    },
    {
     "source": "mit",
     "drive_hz": 140,
     "measured": 17.952,
     "clean": 5.404,
-    "film": 18.969,
+    "film": 14.696,
     "measured_over_clean": 3.32,
-    "measured_over_film": 0.95
+    "measured_over_film": 1.22
    },
    {
     "source": "madrid",
     "drive_hz": 47,
     "measured": 2.0,
     "clean": 0.713,
-    "film": 3.251,
+    "film": 2.627,
     "measured_over_clean": 2.8,
-    "measured_over_film": 0.62
+    "measured_over_film": 0.76
    },
    {
     "source": "madrid",
     "drive_hz": 60,
     "measured": 2.3,
     "clean": 1.104,
-    "film": 4.764,
+    "film": 3.798,
     "measured_over_clean": 2.08,
-    "measured_over_film": 0.48
+    "measured_over_film": 0.61
    },
    {
     "source": "madrid",
     "drive_hz": 73,
     "measured": 3.0,
     "clean": 1.559,
-    "film": 6.471,
+    "film": 5.106,
     "measured_over_clean": 1.92,
-    "measured_over_film": 0.46
+    "measured_over_film": 0.59
+   }
+  ],
+  "onset_soap_ms2": [
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 35,
+    "measured": 0.5,
+    "clean": 0.484,
+    "film": 1.691,
+    "measured_over_clean": 1.0324,
+    "measured_over_film": 0.2957
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 47,
+    "measured": 1.6,
+    "clean": 0.847,
+    "film": 2.643,
+    "measured_over_clean": 1.8893,
+    "measured_over_film": 0.6053
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 60,
+    "measured": 3.0,
+    "clean": 1.321,
+    "film": 3.825,
+    "measured_over_clean": 2.2712,
+    "measured_over_film": 0.7843
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 73,
+    "measured": 5.0,
+    "clean": 1.872,
+    "film": 5.146,
+    "measured_over_clean": 2.6707,
+    "measured_over_film": 0.9717
+   },
+   {
+    "source": "madrid",
+    "liquid": "CTAB 0.1 mM",
+    "drive_hz": 47,
+    "measured": 4.1,
+    "clean": 0.745,
+    "film": 2.631,
+    "measured_over_clean": 5.5003,
+    "measured_over_film": 1.5586
+   },
+   {
+    "source": "madrid",
+    "liquid": "CTAB 1 mM",
+    "drive_hz": 47,
+    "measured": 6.7,
+    "clean": 0.772,
+    "film": 2.634,
+    "measured_over_clean": 8.6777,
+    "measured_over_film": 2.5438
+   }
+  ],
+  "onset_excluded_ms2": [
+   {
+    "source": "madrid",
+    "liquid": "bare",
+    "drive_hz": 10,
+    "measured": 0.001,
+    "clean": 0.046,
+    "film": 0.294,
+    "measured_over_clean": 0.0216,
+    "measured_over_film": 0.0034
+   },
+   {
+    "source": "madrid",
+    "liquid": "bare",
+    "drive_hz": 15,
+    "measured": 0.002,
+    "clean": 0.07,
+    "film": 0.469,
+    "measured_over_clean": 0.0286,
+    "measured_over_film": 0.0043
+   },
+   {
+    "source": "madrid",
+    "liquid": "bare",
+    "drive_hz": 25,
+    "measured": 0.006,
+    "clean": 0.214,
+    "film": 1.011,
+    "measured_over_clean": 0.0281,
+    "measured_over_film": 0.0059
+   },
+   {
+    "source": "madrid",
+    "liquid": "bare",
+    "drive_hz": 35,
+    "measured": 0.01,
+    "clean": 0.413,
+    "film": 1.682,
+    "measured_over_clean": 0.0242,
+    "measured_over_film": 0.0059
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 10,
+    "measured": 0.001,
+    "clean": 0.045,
+    "film": 0.29,
+    "measured_over_clean": 0.0223,
+    "measured_over_film": 0.0035
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 15,
+    "measured": 0.02,
+    "clean": 0.075,
+    "film": 0.468,
+    "measured_over_clean": 0.268,
+    "measured_over_film": 0.0427
+   },
+   {
+    "source": "madrid",
+    "liquid": "aescin",
+    "drive_hz": 25,
+    "measured": 0.04,
+    "clean": 0.244,
+    "film": 1.015,
+    "measured_over_clean": 0.1638,
+    "measured_over_film": 0.0394
    }
   ],
   "damping_per_s": [
@@ -126,54 +260,54 @@
     "wave_hz": 15,
     "measured": 1.4,
     "clean": 0.366,
-    "film": 1.833,
+    "film": 1.513,
     "measured_over_clean": 3.83,
-    "measured_over_film": 0.76
+    "measured_over_film": 0.93
    },
    {
     "source": "waves",
     "wave_hz": 16,
     "measured": 1.92,
     "clean": 0.414,
-    "film": 2.026,
+    "film": 1.664,
     "measured_over_clean": 4.64,
-    "measured_over_film": 0.95
+    "measured_over_film": 1.15
    },
    {
     "source": "waves",
     "wave_hz": 18,
     "measured": 1.94,
     "clean": 0.514,
-    "film": 2.42,
+    "film": 1.97,
     "measured_over_clean": 3.77,
-    "measured_over_film": 0.8
+    "measured_over_film": 0.98
    },
    {
     "source": "waves",
     "wave_hz": 23,
     "measured": 2.7,
     "clean": 0.785,
-    "film": 3.446,
+    "film": 2.76,
     "measured_over_clean": 3.44,
-    "measured_over_film": 0.78
+    "measured_over_film": 0.98
    },
    {
     "source": "waves",
     "wave_hz": 33,
     "measured": 4.07,
     "clean": 1.391,
-    "film": 5.637,
+    "film": 4.42,
     "measured_over_clean": 2.93,
-    "measured_over_film": 0.72
+    "measured_over_film": 0.92
    },
    {
     "source": "waves",
     "wave_hz": 39,
     "measured": 5.71,
     "clean": 1.789,
-    "film": 7.024,
+    "film": 5.458,
     "measured_over_clean": 3.19,
-    "measured_over_film": 0.81
+    "measured_over_film": 1.05
    }
   ],
   "wavelength_mm": [
@@ -305,7 +439,7 @@
   },
   {
    "source": "madrid",
-   "why": "its 10-35 Hz onsets (0.001-0.01 m/s^2) lie 26-46 times below the clean-surface minimum; not explained, so not used"
+   "why": "its 10-35 Hz bare-water and 10-25 Hz aescin onsets lie far BELOW even the clean-surface minimum; not explained; listed under onset_excluded_ms2 and left out of the summary"
   },
   {
    "source": "mit",
@@ -313,19 +447,27 @@
   }
  ],
  "summary": {
+  "soap_measured_over_film": [
+   0.2957,
+   2.5438
+  ],
+  "excluded_measured_over_clean": [
+   0.0216,
+   0.268
+  ],
   "onset_measured_over_clean": [
    1.92,
    5.35
   ],
   "onset_measured_over_film": [
-   0.46,
-   1.27
+   0.59,
+   1.67
   ],
-  "onset_film_median": 1.0,
+  "onset_film_median": 1.36,
   "onset_clean_median": 3.41,
   "damping_measured_over_film": [
-   0.72,
-   0.95
+   0.92,
+   1.15
   ],
   "thinnest_disc_measured_over_model": 1.0023
  }

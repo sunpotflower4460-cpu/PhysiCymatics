@@ -7,7 +7,7 @@ export type SourceKind = 'mic' | 'file' | 'tone'
 /** liquid depth [m] */
 export const DEPTH = 0.02
 /** Starting strength per full-scale sound: N on the plate, m/s^2 on the dish.
- *  Water tone: 1.7 times the 60 Hz onset of ordinary (film-covered) water;
+ *  Water tone: 2.1 times the 60 Hz onset of ordinary (film-covered) water;
  *  on the ideally clean surface the same shaking is 7 times its onset and
  *  leaves the range of the equations. */
 export const LEVEL0: Record<Media, Record<SourceKind, number>> = {

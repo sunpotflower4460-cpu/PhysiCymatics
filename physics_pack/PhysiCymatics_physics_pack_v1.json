@@ -4771,9 +4771,9 @@
  },
  "external_anchors": {
   "real_world_c007": {
-   "status": "plate frequency GREEN / water onset: film GREEN (factor 0.46-1.27), clean RED (measured 1.9-5.4x higher)",
+   "status": "plate frequency GREEN / wave damping with film GREEN (0.92-1.15) / water onset: film within a factor 2 (0.59-1.67), surfactant liquids 0.30-2.5 not explained, clean RED (measured 1.9-5.4x higher)",
    "source": "arXiv:2610.29194, 2605.18273, 1603.02654, 1403.7880, 2205.01627, 2007.11914",
-   "detail": "thin free Al disc (2,0) within 0.3%, silver disc mode ratio within 0.8%; onset of real water needs the friction of a surface film. See oracles/c007_real_world/c007_result.json"
+   "detail": "thin free Al disc (2,0) within 1%, silver disc mode ratio within 0.8%; onset of real water needs the friction of a surface film. See oracles/c007_real_world/c007_result.json"
   },
   "leissa_plate": {
    "status": "GREEN",
