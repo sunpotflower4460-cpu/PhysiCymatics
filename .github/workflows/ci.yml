@@ -50,12 +50,13 @@ jobs:
 
   # Phase-2: build + golden-test the Swift PhysicsCore against Python-generated
   # JSON. Kept OFF the push/PR gate (no Swift toolchain was available at authoring
-  # time to verify compilation) and wired to nightly + manual dispatch, so the
+  # time to verify compilation) and wired to nightly + manual dispatch + pushes
+  # whose commit message contains [swift], so the
   # first real toolchain run validates the port without blocking the fast gate.
   # The Python side (tests/test_golden_parity.py) already guards the golden data
   # on every push.
   swift-core:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[swift]')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
