@@ -51,6 +51,7 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
                 <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}{k === 'pair_angle_deg' && !r.result.pair_angle_settled && '（未確定）'}</dd></div>
               ))}
             </dl>
+            {r.result.broken === 1 && <p className="text-[12px] text-[var(--signal)]">水面の傾きが45°を超えて停止（計算の範囲外）。上の値は目安になりません</p>}
             <div className="flex gap-2 mt-1">
               <button onClick={() => onLoad(r)} className="flex-1 min-h-[40px] rounded border border-[var(--hair)] text-[13px]">この設定で始める</button>
               <button aria-label="この記録を消す" onClick={() => { deleteRecord(r.run_id); setRows(loadRecords()) }}

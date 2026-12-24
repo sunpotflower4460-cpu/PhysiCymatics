@@ -24,7 +24,8 @@ export interface WaterOptions {
 export class WaterSurface {
   readonly N: number; readonly L: number; readonly dt: number
   readonly f64: boolean
-  t = 0
+  private done = 0
+  get t(): number { return this.done * this.dt }
   broken = false
   readonly kmax: number
   private readonly k: Kernel
@@ -133,10 +134,10 @@ export class WaterSurface {
       const d = new Float64Array(this.k.memory.buffer, this.k.water_drive(), 2 * n + 1)
       for (let i = 0; i <= 2 * n; i++) d[i] = a[o + i]
       const done = this.k.water_steps(this.k.water_drive(), n, this.linSlope, this.maxSlope)
-      this.t += done * this.dt
+      this.done += done
       if (done < n || !Number.isFinite(this.hr[1])) { this.broken = true; return }
       o += 2 * n; steps -= n; this.sinceKick += n
-      if (this.sinceKick === this.kickEvery) { if (this.ambient > 0) this.addAmbient(this.sinceKick * this.dt, false); this.sinceKick = 0 }
+      if (this.sinceKick === this.kickEvery) { this.watch(); if (this.ambient > 0) this.addAmbient(this.sinceKick * this.dt, false); this.sinceKick = 0 }
     }
   }
 
@@ -188,6 +189,16 @@ export class WaterSurface {
     }
     all.sort((x, y) => y.share - x.share)
     return all.slice(0, top).map((q) => ({ ...q, share: q.share / sum }))
+  }
+
+  /** Readouts at the highest rms height so far. Looked at every ~20 ms of physics
+   *  time (never of wall time), so repeating a run repeats them exactly. */
+  best: { t: number; rms: number; max: number; slope: number; lambda_mm: number; deg: [number, number]; share: number } | null = null
+  private watch(): void {
+    const r = this.render()
+    if (!(r.rms > (this.best?.rms ?? 0) * 1.002)) return
+    const [p, q] = this.peaks(2)
+    if (p && q) this.best = { t: this.t, rms: r.rms, max: r.max, slope: r.maxSlope, lambda_mm: (2000 * Math.PI) / p.k, deg: [p.deg, q.deg], share: p.share + q.share }
   }
 
   private probeI = -1

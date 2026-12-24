@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import truth from '../../data/truth/listen_water.json'
 import c003 from '../../data/truth/c003_threshold_h20_bulk.json'
 import { BandLimiter, dominantHz, rippleK, WaterSurface, windowFor } from '../water'
+import { ToneSource } from '../sources'
 import { landing, N_WATER } from '../caustics'
 import { WASM_BASE64 as W64 } from '../../native/water64.wasm'
 
@@ -114,6 +115,27 @@ describe('sound for the water', () => {
   it('window: ripple wavenumber obeys the dispersion relation of c003', () => {
     for (const p of ON) if (p.f_hz >= 28) expect((2000 * Math.PI) / rippleK(p.f_hz) / p.lam_mm).toBeCloseTo(1, 2)
     expect(dominantHz(Float64Array.from({ length: 2000 }, (_, i) => Math.sin(i * 0.3)), 1000)).toBeCloseTo((0.3 * 1000) / (2 * Math.PI), 1)
+  })
+})
+
+describe('repeatability', () => {
+  it('the same sound gives the same water bit for bit, however it is cut into chunks', () => {
+    const win = windowFor(60, 48000); const dt = (2 * win.stride) / 48000
+    const run = (sizes: number[]) => {
+      const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12346, ambient: 1e-7 })
+      const b = new BandLimiter(48000, 60, win.stride); let q = [0]; const src = new ToneSource(48000, 60)
+      for (let left = 48000 * 3, i = 0; left > 0; i++) {
+        const n = Math.min(left, sizes[i % sizes.length]); left -= n
+        b.push(src.pull(n), 5, q); const steps = (q.length - 1) >> 1
+        w.advance(q, steps); q = q.slice(2 * steps)
+      }
+      return w
+    }
+    const a = run([800]); const b = run([411, 32, 800, 77])
+    expect(b.t).toBeCloseTo(a.t, 9)
+    expect([...b.hr]).toEqual([...a.hr]); expect([...b.pi]).toEqual([...a.pi])
+    expect(a.render().rms).toBeGreaterThan(1e-5)
+    expect(b.best).toEqual(a.best)
   })
 })
 

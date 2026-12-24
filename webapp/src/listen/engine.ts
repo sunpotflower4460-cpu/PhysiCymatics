@@ -48,6 +48,8 @@ export class ListenEngine {
   slow = 1
   onView: (v: View) => void = () => {}
   onStatus: (s: Status) => void = () => {}
+  /** Every measurement, also while the tab is hidden and nothing is drawn. */
+  onInfo: (t: number, plate: PlateInfo | null, water: WaterInfo | null) => void = () => {}
   onError: (m: string) => void = () => {}
   onEnd: () => void = () => {}
   status: Status
@@ -189,7 +191,7 @@ export class ListenEngine {
   private pump(): void {
     const s = this.source
     if (!this.status.playing || !s || !this.ctx) return
-    if (this.status.broken) { if (this.drained) this.pause(); return }
+    if (this.status.broken) { if (this.drained) { this.prune(); this.pause() } return }
     const waiting = [...this.pending.keys()].filter((k) => k >= 0).length
     const lead = this.muted || this.slow < 1 || s.kind === 'mic' ? 0 : Math.max(0, this.nextTime - this.ctx.currentTime)
     let room = Math.max(0, 3 - waiting)
@@ -207,7 +209,7 @@ export class ListenEngine {
       }
       const x = s.pull(n)
       if (!x) {
-        if (s.ended && !this.pending.size && this.drained) { this.pause(); this.onEnd() }
+        if (s.ended && !this.pending.size && this.drained) { this.prune(); this.pause(); this.onEnd() }
         return
       }
       const id = this.nextId++
@@ -227,10 +229,10 @@ export class ListenEngine {
     if (m.media === 'plate') {
       p.view.xy!.set(m.xy, 2 * m.start); p.view.state!.set(m.state, m.start)
       for (const v of m.state) { if (v !== 2) p.alive++; if (v === 0) p.flying++ }
-      if (m.info) this.status.plate = m.info
+      if (m.info) { this.status.plate = m.info; this.onInfo(m.t, m.info, null) }
     } else {
       p.view.light = m.light; p.view.size = m.size; p.view.L = m.L
-      if (m.info) this.status.water = m.info
+      if (m.info) { this.status.water = m.info; this.onInfo(m.t, null, m.info) }
       if (m.broken) this.status.broken = true
     }
     if (--p.left > 0) return

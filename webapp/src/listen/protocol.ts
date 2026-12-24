@@ -27,6 +27,8 @@ export interface WaterInfo {
   lambda_mm: number | null; responseHz: number | null
   /** two strongest directions and how much of the surface they carry */
   pairDeg: number | null; pairShare: number | null
+  /** the moment of highest rms height since the water was filled */
+  best: { t: number; max: number; lambda_mm: number; pairDeg: number; pairShare: number } | null
 }
 export interface WaterFrame {
   type: 'frame'; media: 'water'; id: number; t: number

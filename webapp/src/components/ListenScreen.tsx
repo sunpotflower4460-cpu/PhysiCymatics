@@ -61,7 +61,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
   const view = useRef<View | null>(null)
   const map = useRef<{ info: PlateInfo | null; cv: HTMLCanvasElement | null }>({ info: null, cv: null })
   // `best` = readouts at the moment of strongest motion of the run
-  const run = useRef<{ settings: RunSettings; changes: RunRecord['changes']; saved: boolean; best: { t: number; plate: PlateInfo | null; water: WaterInfo | null } | null } | null>(null)
+  const run = useRef<{ settings: RunSettings; changes: RunRecord['changes']; saved: boolean; best: { t: number; plate: PlateInfo | null; water: WaterInfo['best'] } | null } | null>(null)
   const fileRef = useRef<FileSource | null>(null)
   const token = useRef(0)
 
@@ -118,7 +118,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
       summary: `${pl ? '板と砂' : '水'}・${name}・${s.t.toFixed(1)}秒`, settings: r.settings, changes: r.changes,
       result: pl
         ? { physics_s: s.t, grains_left: s.alive, grains: s.count, peak_at_s: r.best?.t ?? null, peak_mode_hz: m?.f_hz ?? null, peak_mode_rms_m: m?.rms_m ?? null, mic_dropped_s: s.droppedS }
-        : { physics_s: s.t, peak_at_s: r.best?.t ?? null, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: w?.responseHz ?? null, pair_angle_deg: w?.pairDeg ?? null, pair_share: w?.pairShare ?? null, pair_angle_settled: w && settled(w.lambda_mm) ? 1 : 0, broken: s.broken ? 1 : 0, mic_dropped_s: s.droppedS },
+        : { physics_s: s.t, peak_at_s: r.best?.t ?? null, peak_height_m: w?.max ?? null, wavelength_mm: w?.lambda_mm ?? null, response_hz: s.water?.responseHz ?? null, pair_angle_deg: w?.pairDeg ?? null, pair_share: w?.pairShare ?? null, pair_angle_settled: w && settled(w.lambda_mm) ? 1 : 0, broken: s.broken ? 1 : 0, mic_dropped_s: s.droppedS },
     })
     if (!ok) setNote('記録を端末に保存できませんでした（保存領域がありません）')
   }, [])
@@ -138,6 +138,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     finalize(); run.current = null; view.current = null
     if (fileRef.current) fileRef.current.pos = 0      // a new run hears the file from its start
     live.current = { ...live.current, ...o }
+    // A new run hears its tone from the start (phase 0), so it can be repeated.
+    if (e.source instanceof ToneSource) { e.setSource(new ToneSource(FS, live.current.hz)); setSweeping(false) }
     e.reset(setupOf())
     paint()
   // setupOf only reads refs
@@ -148,13 +150,14 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const e = new ListenEngine(setupOf())
     engine.current = e
     e.onView = (v) => { view.current = v; paint() }
-    e.onStatus = (s) => {
-      setSt(s)
+    e.onStatus = setSt
+    e.onInfo = (t, plate, water) => {
       const r = run.current
       if (!r || r.saved) return
       const b = r.best
-      if (s.plate && !((b?.plate?.modes[0].rms_m ?? -1) >= s.plate.modes[0].rms_m)) r.best = { t: s.t, plate: s.plate, water: null }
-      if (s.water && !((b?.water?.max ?? -1) >= s.water.max)) r.best = { t: s.t, plate: null, water: s.water }
+      if (plate && !((b?.plate?.modes[0].rms_m ?? -1) >= plate.modes[0].rms_m)) r.best = { t, plate, water: null }
+      // a record that continues an older run only reports moments of its own
+      if (water?.best && water.best.t >= (r.settings.continued_from_s ?? 0)) r.best = { t: water.best.t, plate: null, water: water.best }
     }
     e.onError = (m) => setError(m)
     e.onEnd = () => { finalize(); setNote('再生が終わりました') }
