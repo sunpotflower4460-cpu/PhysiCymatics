@@ -1,0 +1,103 @@
+// worker.ts — runs one physics instance (a shard of the sand, or the water).
+import { DOF_MODE, NDOF, PLATE_A, PLATE_MODES } from './modalPlate'
+import { ListenSand, rmsAt } from './listenSand'
+import { BandLimiter, WATER_N, WaterSurface, windowFor } from './water'
+import { MAP, type FromWorker, type PlateInfo, type ToWorker, type WaterInfo } from './protocol'
+
+const post = (m: FromWorker, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr)
+
+let sand: ListenSand | null = null
+let lead = false
+let lastInfo = 0
+let mapPhi: { i: number; p: Float64Array }[] | null = null
+
+function plateInfo(s: ListenSand): PlateInfo | undefined {
+  const cov = s.takeCov()
+  if (!cov) return undefined
+  if (!mapPhi) {
+    mapPhi = []
+    for (let a = 0; a < MAP; a++) for (let b = 0; b < MAP; b++) {
+      const x = ((b + 0.5) / MAP * 2 - 1) * PLATE_A; const y = ((a + 0.5) / MAP * 2 - 1) * PLATE_A
+      if (Math.hypot(x, y) <= PLATE_A) mapPhi.push({ i: a * MAP + b, p: s.phi(x, y).slice(0, NDOF) })
+    }
+  }
+  const rms = new Float32Array(MAP * MAP).fill(-1)
+  for (const c of mapPhi) rms[c.i] = rmsAt(cov, c.p)
+  const by = PLATE_MODES.map((m) => ({ ...m, rms_m: 0 }))
+  for (let j = 0; j < NDOF; j++) by[DOF_MODE[j]].rms_m += cov[j * NDOF + j]
+  for (const m of by) m.rms_m = Math.sqrt(m.rms_m)
+  by.sort((a, b) => b.rms_m - a.rms_m)
+  return { rms, modes: by.slice(0, 3) }
+}
+
+let water: WaterSurface | null = null
+let fine: WaterSurface | null = null
+let limiter: BandLimiter | null = null
+let queue: number[] = []
+let depth = 0.02
+
+function waterInfo(w: WaterSurface): WaterInfo {
+  const r = w.render(); const p = w.peaks(2)
+  const visible = r.rms > 0
+  const d = p.length > 1 ? Math.abs(p[0].deg - p[1].deg) : null
+  return {
+    rms: r.rms, max: r.max, slope: r.maxSlope, nonlinear: r.nonlinear,
+    lambda_mm: visible && p[0] ? (2000 * Math.PI) / p[0].k : null, responseHz: w.responseHz(),
+    pairDeg: d === null ? null : Math.min(d, 180 - d), pairShare: p.length > 1 ? p[0].share + p[1].share : null,
+  }
+}
+
+self.onmessage = (ev: MessageEvent<ToWorker>) => {
+  const m = ev.data
+  try {
+    if (m.type === 'plate') {
+      water = null
+      sand = new ListenSand({ fs: m.fs, count: m.count, seed: m.seed, start: m.start, end: m.end })
+      sand.setDrive(...m.drive); lead = m.lead; sand.collectCov = m.lead; lastInfo = 0; mapPhi = null
+    } else if (m.type === 'water') {
+      sand = null
+      const win = windowFor(m.fTop, m.fs)
+      const o = { L: win.L, dt: (2 * win.stride) / m.fs, seed: m.seed }
+      water = new WaterSurface({ ...o, N: WATER_N, ambient: 1e-7 })
+      fine = new WaterSurface({ ...o, N: 2 * WATER_N })
+      limiter = new BandLimiter(m.fs, m.fTop, win.stride); queue = [0]; depth = m.depth; lastInfo = 0
+    } else if (m.type === 'drive') {
+      sand?.setDrive(...m.xy)
+    } else if (m.type === 'feed') {
+      const t0 = performance.now()
+      if (sand) {
+        sand.feed(m.samples, m.scale)
+        const n = sand.n; const xy = new Float32Array(2 * n); const x = sand.x; const y = sand.y
+        for (let i = 0; i < n; i++) { xy[2 * i] = x[i]; xy[2 * i + 1] = y[i] }
+        const state = Uint8Array.from(sand.state)
+        let info: PlateInfo | undefined
+        if (lead && sand.time - lastInfo >= 0.2) { info = plateInfo(sand); lastInfo = sand.time }
+        post({ type: 'frame', media: 'plate', id: m.id, start: sand.start, t: sand.time, xy, state,
+          bounces: sand.bounces, busyMs: performance.now() - t0, info },
+        [xy.buffer, state.buffer, ...(info ? [info.rms.buffer] : [])])
+      } else if (water && fine && limiter) {
+        limiter.push(m.samples, m.scale, queue)
+        let shots = 0
+        const steps = (queue.length - 1) >> 1
+        // Exposure: light is averaged over this frame like a camera shutter.
+        const parts = Math.max(1, Math.min(4, Math.ceil(steps / 4)))
+        let done = 0
+        for (let p = 1; p <= parts && steps > 0; p++) {
+          const to = Math.round((steps * p) / parts)
+          water.advance(queue, to - done, 2 * done); done = to
+          if (water.broken) break
+          fine.copyFrom(water)
+          fine.render(); fine.expose(depth); shots++
+        }
+        queue = queue.slice(2 * steps)
+        const light = shots ? fine.takeLight(shots) : null
+        let info: WaterInfo | undefined
+        if (t0 - lastInfo >= 200) { info = waterInfo(water); lastInfo = t0 }
+        post({ type: 'frame', media: 'water', id: m.id, t: water.t, light, size: fine.N, L: water.L,
+          busyMs: performance.now() - t0, broken: water.broken, info }, light ? [light.buffer] : [])
+      }
+    }
+  } catch (e) {
+    post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
+  }
+}

@@ -2,7 +2,6 @@
 //   PHYSI_BENCH=1 npx vitest run src/simulation/__tests__/bench_m66.test.ts
 // Results are appended to webapp/bench_m66_out.txt (not committed).
 import { it } from 'vitest'
-// @ts-expect-error bench-only node import (runs under vitest node env)
 import { appendFileSync } from 'node:fs'
 import { singleToneScore } from '../sequence'
 import { createTransientSim, calibratedForceN, type SleepOptions } from '../transientSand'

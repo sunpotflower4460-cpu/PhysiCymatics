@@ -1,0 +1,33 @@
+// protocol.ts — messages between the listening engine and its physics workers.
+export type Media = 'plate' | 'water'
+
+export type ToWorker =
+  | { type: 'plate'; fs: number; count: number; seed: number; start: number; end: number; drive: [number, number]; lead: boolean }
+  | { type: 'water'; fs: number; fTop: number; seed: number; depth: number }
+  | { type: 'drive'; xy: [number, number] }
+  | { type: 'feed'; id: number; samples: Float32Array; scale: number }
+
+export interface PlateInfo {
+  /** rms displacement map [m], MAP x MAP over the plate's bounding square */
+  rms: Float32Array
+  /** strongest plate modes of the last interval */
+  modes: { m: number; n: number; f_hz: number; rms_m: number }[]
+}
+export interface PlateFrame {
+  type: 'frame'; media: 'plate'; id: number; start: number
+  t: number; xy: Float32Array; state: Uint8Array
+  bounces: number; busyMs: number; info?: PlateInfo
+}
+export interface WaterInfo {
+  rms: number; max: number; slope: number; nonlinear: boolean
+  lambda_mm: number | null; responseHz: number | null
+  /** two strongest directions and how much of the surface they carry */
+  pairDeg: number | null; pairShare: number | null
+}
+export interface WaterFrame {
+  type: 'frame'; media: 'water'; id: number; t: number
+  light: Float32Array | null; size: number; L: number
+  busyMs: number; broken: boolean; info?: WaterInfo
+}
+export type FromWorker = PlateFrame | WaterFrame | { type: 'error'; message: string }
+export const MAP = 72

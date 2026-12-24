@@ -30,7 +30,7 @@ jobs:
       - name: nightly heavy oracle tests (slow)
         run: pytest tests/ -q -m slow
 
-  # Web版: build + golden-test the browser physics engines (板↔c001, 水↔c003).
+  # Web版: build + golden-test the browser physics engines (板↔c001, 砂↔c002, 水↔c003/c005).
   # Verified locally (npm run build + vitest green) so it rides the push gate.
   webapp:
     runs-on: ubuntu-latest
@@ -44,7 +44,7 @@ jobs:
       - name: build (tsc + vite)
         working-directory: webapp
         run: npm run build
-      - name: golden tests (vitest — plate↔c001, faraday↔c003)
+      - name: golden tests (vitest — plate↔c001, sand↔c002, water↔c003/c005, light↔c006)
         working-directory: webapp
         run: npm test
 
@@ -56,7 +56,7 @@ jobs:
   # on every push.
   swift-core:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

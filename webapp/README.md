@@ -1,30 +1,62 @@
-# webapp — PhysiCymatics Web版（Vite + React + TypeScript）
+# webapp — PhysiCymatics Web版（Vite + React + TypeScript + C/wasm）
 
-ブラウザで動く実装。**板=c001**（円板モーダル場）と **水=c003**（Faraday閾値）の
-本物の物理を、`physics_pack` と `oracles` の検証済み数値から計算して描く。
-土台UIは `ui_shell/App.jsx`（Gemini製）をTSに移植し、モック物理を実エンジンへ置換。
+音を聴かせると、**その音の波形そのもの**が鋼の円板や皿の水を動かし、起きたことを映す。
+絵は計算の状態を読むだけ。模様の名前・角度・波長・「集まれ」は、どこにも書かれていない。
 
-## 起動
 ```bash
-cd webapp && npm install && npm run dev
-# → http://localhost:5173/  （板は初期152Hz、水は初期60Hz）
-# 板: 中央のオレンジ点=駆動点をドラッグ。152Hz→単一リング／90.5Hz→共鳴せず（ほぼ静止）
-# 水: Fluidタブ→振幅を上げると閾値で波が出現、f/2応答、閾値下は静寂
+npm install
+npm run dev      # http://localhost:5173/
+npm test         # 照合テスト（vitest）
+npm run build    # tsc + vite
 ```
-`npm run build`（tsc + vite）／`npm test`（vitest, 照合テスト）。
+
+## 音から絵まで
+
+```
+マイク / ファイル / 単音            src/listen/sources.ts   48kHzの波形
+        │ 同じサンプルを、計算が終わってから鳴らす    engine.ts
+        ▼
+Web Worker                          worker.ts
+  板と砂: 30モード(56自由度)の過渡応答 → 粒ごとの放物運動と衝突   native/sand.c
+  水    : Zhang–Viñals方程式(c005)を a(t)=音 で駆動             native/water.c
+        ▼
+描画: 粒の位置そのもの / 水面で屈折した光が底に落ちた量          draw.ts, caustics.ts
+```
+
+計算が実時間に追いつかないときは、間引かず・速めず、消音して計算の速さで見せる。
+マイクだけは待てないので、聞き逃した秒数を表示する。
+
+## 照合（`npm test` と `pytest tests/test_listen_reference.py`）
+
+| 何を | 誰と | 合格線 |
+|---|---|---|
+| 板の揺れ（0.1秒の複合音） | 行列指数関数＋ベッセル関数（`reference/listen_plate.py`） | < 1e-7 |
+| 砂粒の道すじ（強い駆動・最大15衝突） | 同上（接触時刻は brentq） | 水平1nm・高さ10nm |
+| 同（1g付近・約300回の微小衝突） | 同上 | 水平0.5µm、衝突回数10%以内 |
+| 152Hzの輪の濃さ・速さ・落ちた割合 | c002 | 同条件で中央値0.144／3.03倍／24%を再現 |
+| 水の非線形発展（2音） | c005オラクルの `rhs`（`reference/listen_water.py`） | f32 < 1e-5、実用刻み < 5e-5 |
+| 波が立ち始める強さ（40〜440Hzの5点） | c003 | < 0.5% |
+| アプリの時間刻み（傾き0.3の波） | 5倍細かい刻み | < 5e-4 |
+| 光の落ちる場所・焦点 | ベクトル形のスネル則、c006 `nR/(n-1)` | 10nm、< 1e-4 |
+| 音の区切り方・Worker分割 | 分割なし | 砂はビット一致 |
+
+## 正直な床
+
+- 「音が押す力[N]」「皿を揺らす加速度[m/s²]」は**つまみの設定値**。スピーカーの実測ではない。
+- 板の減衰 ζ=0.002 は**未測定の仮の値**。e=0.75・β=0.8 は仮定。
+- 砂は点。粒どうしの衝突・転がり・空気・砂の重さは入っていない。粒の形の影響は研究中（M6系）。
+- 強い駆動では砂の一部が中央（腹）にも残る。c002元実装でも同じで、式の性質（実物は未確認）。
+- 水は壁のない周期正方形（一辺＝最も高い音の波10個ぶん）、深水、弱粘性。波の向きは格子で飛び飛び。
+  傾きが45°を超えたら「範囲外」と書いて止める。
+- 水へ渡す音は窓が表せる高さまで（それより上は線形位相フィルタで除く）。
+- **実物の皿・板との比較はまだ**。ここで言う「一致」は、式を正しく解けているという意味。
 
 ## 構成
-- `src/physics/pack.ts` — 物理packの型付きローダー（読むだけ）
-- `src/physics/plate.ts` — TIER1 板：強制モーダル応答（節線=砂／c001の式）
-- `src/physics/faraday.ts` — TIER2 水：閾値の対数補間＋f/2定在波場（c003）
-- `src/physics/shape.ts` — Tier2.5 形：毛管域=正方格子(c005)／混合域=未確定
-- `src/physics/audio.ts` — 内部駆動トーン（Web Audio、実合成／物理ではない）
-- `src/data/*` — pack由来の生成物（`scripts/gen_pack_subset.py`で再生成、手編集禁止）
-- `src/physics/__tests__/*` — 板固有値↔c001(rel<1e-6)、水閾値↔c003(<0.1%)
 
-## 正直な床（未実装・MOCK）
-- 板の減衰ζは pack のPLACEHOLDER **0.002**（未測定）。
-- 水の**振幅は線形理論では決まらない** → 表示は正規化。閾値の5倍超は「非線形域・計算範囲外」。
-- 砂の形成動力学(c002)・光/コースティクス(c006)は**本Web版では未計算**（スコープ外）。
-- 音声のマイク/ファイルFFTは未接続（ミュージック画面に紫のMOCK表示）。
-- 形の混合域は c005 のCI収束待ち（frontier、未確定表示）。
+- `src/listen/` — 上の経路。`src/components/ListenScreen.tsx` が画面
+- `native/` — C のカーネル。`native/build.sh`（clang と wasm-ld が必要）で `src/native/*.wasm.ts` を生成。
+  **Cを変えたら必ず再生成**（ソースのハッシュをテストが照合する）
+- `src/simulation/`・`src/components/ParticleStage.tsx` — 検証台（c002単一モードの再現と、M6系の研究用エンジン）
+- `src/physics/faraday.ts` — c003閾値の補間（「いま閾値の何倍か」の表示に使う）
+- `src/records.ts` — 記録ルーム（この端末の中だけ。`physicymatics.ledger.v0` で書き出せる）
+- `src/data/` — 生成物（手編集禁止）
