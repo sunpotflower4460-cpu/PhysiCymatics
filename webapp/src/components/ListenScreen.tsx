@@ -339,6 +339,9 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     const b = canvas.current.getBoundingClientRect(); const R = b.width * 0.48
     putDrive(((e.clientX - b.left - b.width / 2) / R) * PLATE_A, (-(e.clientY - b.top - b.height / 2) / R) * PLATE_A)
   }
+  /** After the water broke: the file or tone from its start at half the strength.
+   *  The finished record is closed first, so it keeps the strength it had. */
+  const weaker = () => { const v = level / 2; restart({ level: v }); putLevel(v) }
   const reseed = () => { const s = seed + 1; setSeed(s); const playing = st?.playing; restart({ seed: s }); if (playing) begin(true); setNote('') }
 
   // "この設定を再現" from the record room
@@ -392,7 +395,7 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
     } else lines.push('水面はほぼ平ら（波が育つ強さに届いていないか、育つ途中）')
   }
   const warn: string[] = []
-  if (st?.broken) warn.push('水面の傾きが45°を超えました。波が砕ける域は計算の範囲外なので止めました。強さを下げてからやり直してください')
+  if (st?.broken) warn.push('水面の傾きが45°を超えました。波が砕ける域は計算の範囲外なので止めました。「半分の強さに」を押すか、強さを下げてからやり直してください')
   else if (w && media === 'water' && w.slope > 0.5) warn.push('波がかなり急です。弱い非線形を前提とする式の目安を外れています')
   if (w && media === 'water' && w.longFrom !== null) warn.push(`${w.longFrom.toFixed(0)}秒から長い波が育っています（いま全体の${Math.round(w.longShare * 100)}%）。見る範囲に数個しか入らない波で、どれが育つかは枠の大きさに左右されます。ここから先の形は信頼できません。水を張り直すと最初から見られます`)
   if (media === 'plate' && plateRms > 3.5e-4) warn.push('板のたわみが板厚の半分を超えています。小さなたわみを前提とする式の目安を外れています')
@@ -444,8 +447,8 @@ export default function ListenScreen({ preset, active }: { preset: Preset | null
             className="flex-[2] min-h-[48px] rounded bg-[var(--signal)] text-[#1a1206] font-bold font-ui flex items-center justify-center gap-2 disabled:opacity-40">
             {playing ? <><Pause size={18} /> 止める</> : <>{source === 'mic' ? <Mic size={18} /> : <Play size={18} fill="currentColor" />} {busy ? '準備中…' : st?.broken ? '水を張り直して鳴らす' : source === 'file' && fileRef.current?.ended ? 'もう一度はじめから' : (st?.t ?? 0) > 0 ? '続ける' : source === 'mic' ? '聴かせる' : '音を鳴らす'}</>}
           </button>
-          <button type="button" onClick={reseed} className="flex-1 min-h-[48px] rounded border border-[var(--hair)] bg-[var(--void)] font-ui text-[13px] flex items-center justify-center gap-1.5">
-            <RotateCcw size={15} /> {media === 'plate' ? '砂をまき直す' : '水を張り直す'}
+          <button type="button" onClick={st?.broken ? weaker : reseed} className="flex-1 min-h-[48px] rounded border border-[var(--hair)] bg-[var(--void)] font-ui text-[13px] flex items-center justify-center gap-1.5">
+            <RotateCcw size={15} /> {media === 'plate' ? '砂をまき直す' : st?.broken ? '半分の強さに' : '水を張り直す'}
           </button>
         </div>
 
