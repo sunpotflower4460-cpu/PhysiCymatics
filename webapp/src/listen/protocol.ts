@@ -29,8 +29,12 @@ export interface WaterInfo {
   lambda_mm: number | null; responseHz: number | null
   /** two strongest directions and how much of the surface they carry */
   pairDeg: number | null; pairShare: number | null
-  /** the moment of highest rms height since the record began */
-  best: { t: number; max: number; lambda_mm: number; pairDeg: number; pairShare: number } | null
+  /** the moment of the highest crest since the record began */
+  best: { t: number; rms: number; max: number; lambda_mm: number } | null
+  /** how long the two strongest directions have stayed the same [s] */
+  steadyS: number
+  /** share of waves too long to trust (kh < 3, or < 3 across the window) */
+  longShare: number
 }
 export interface WaterFrame {
   type: 'frame'; media: 'water'; id: number; t: number

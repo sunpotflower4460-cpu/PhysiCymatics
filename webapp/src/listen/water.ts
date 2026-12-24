@@ -13,12 +13,22 @@ export const WATER = { g: 9.81, rho: 998.0, sigma: 0.0728, nu: 1.004e-6 }
 /** Angular frequency of a free deep-water ripple with wavenumber k. */
 export const omegaOf = (k: number) => Math.sqrt(WATER.g * k + (WATER.sigma / WATER.rho) * k ** 3)
 
+/** Amplitude decay rate [1/s] from the Stokes layer on the floor of a dish of
+ *  depth d (Case & Parkinson 1957 / Miles 1967, the c003 formula). */
+export const bottomLoss = (k: number, d?: number) =>
+  d && k > 0 ? (k * Math.sqrt(WATER.nu * omegaOf(k) / 2)) / Math.sinh(Math.min(700, 2 * k * d)) : 0
+
+/** Angle between two wave directions, 0..90 deg. */
+export const pairAngle = (a: number, b: number) => { const d = Math.abs(a - b); return Math.min(d, 180 - d) }
+
 export interface WaterOptions {
   N: number; L: number; dt: number; seed: number
   /** rms height of the ambient ripples [m]; 0 switches them off */
   ambient?: number
   wasm?: string; f64?: boolean
   linSlope?: number; maxSlope?: number
+  /** liquid depth [m]: adds the friction at the dish floor (c003). Default: none. */
+  depth?: number
 }
 
 export class WaterSurface {
@@ -56,14 +66,15 @@ export class WaterSurface {
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const i = a * N + b
       const kv = Math.hypot(kx(a), kx(b)); const w = omegaOf(kv)
+      const loss = 2 * WATER.nu * kv * kv + bottomLoss(kv, o.depth)
       T[o0 + i] = kx(b)
       for (const [j, h] of [[1, dt / 2], [4, dt]]) {
-        const e = Math.exp(-2 * WATER.nu * kv * kv * h)
+        const e = Math.exp(-loss * h)
         T[o0 + j * nn + i] = e * Math.cos(w * h)
         T[o0 + (j + 1) * nn + i] = kv ? e * (kv / w) * Math.sin(w * h) : 0
         T[o0 + (j + 2) * nn + i] = kv ? e * (w / kv) * Math.sin(w * h) : 0
       }
-      this.decay[i] = 2 * WATER.nu * kv * kv
+      this.decay[i] = loss
       if (kv > 0 && kv <= this.kmax * (1 + 1e-9)) {
         // equipartition: <|h_k|^2> ~ 1/(rho g + sigma k^2)
         this.kick[i] = 1 / Math.sqrt(WATER.rho * WATER.g + WATER.sigma * kv * kv)
@@ -112,10 +123,11 @@ export class WaterSurface {
    *  removed. frac(k) = 1 - exp(-2*decay*tau); frac = 1 draws a fresh state. */
   private addAmbient(tau: number, fresh = this.t === 0): void {
     const { N, hr, hi, pr, pi } = this
+    const kx = (j: number) => ((2 * Math.PI) / this.L) * (j < N / 2 ? j : j - N)
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const m = ((N - a) % N) * N + ((N - b) % N); const i = a * N + b
       if (i > m || !this.kick[i]) continue
-      const kv = Math.sqrt(this.decay[i] / (2 * WATER.nu))
+      const kv = Math.hypot(kx(a), kx(b))
       const s = this.kick[i] * Math.sqrt(fresh ? 1 : 1 - Math.exp(-2 * this.decay[i] * tau)) * Math.SQRT1_2
       const c = omegaOf(kv) / kv           // |Phi_k| = (w/k)|h_k| for a free ripple
       const v = [s * this.gauss(), s * this.gauss(), s * c * this.gauss(), s * c * this.gauss()]
@@ -191,14 +203,34 @@ export class WaterSurface {
     return all.slice(0, top).map((q) => ({ ...q, share: q.share / sum }))
   }
 
-  /** Readouts at the highest rms height so far. Looked at every ~20 ms of physics
+  /** Readouts at the highest crest so far (the height the screen shows). Looked at every ~20 ms of physics
    *  time (never of wall time), so repeating a run repeats them exactly. */
   best: { t: number; rms: number; max: number; slope: number; lambda_mm: number; deg: [number, number]; share: number } | null = null
+  /** Physics time since which the same two directions (within 3 deg) have carried
+   *  more than 60 % of the surface; null while they do not. */
+  steadyFrom: number | null = null
+  private steadyDeg = 0
   private watch(): void {
     const r = this.render()
-    if (!(r.rms > (this.best?.rms ?? 0) * 1.002)) return
-    const [p, q] = this.peaks(2)
+    const [u, v] = this.peaks(2)
+    const deg = u && v ? pairAngle(u.deg, v.deg) : 0
+    if (!u || !v || u.share + v.share <= 0.6) this.steadyFrom = null
+    else if (this.steadyFrom === null || Math.abs(deg - this.steadyDeg) > 3) { this.steadyFrom = this.t; this.steadyDeg = deg }
+    if (!(r.max > (this.best?.max ?? 0) * 1.002)) return
+    const p = u; const q = v
     if (p && q) this.best = { t: this.t, rms: r.rms, max: r.max, slope: r.maxSlope, lambda_mm: (2000 * Math.PI) / p.k, deg: [p.deg, q.deg], share: p.share + q.share }
+  }
+
+  /** Share of |h|^2 in waves too long to trust: outside the deep-water equations
+   *  (kh < 3), or fewer than 3 across the window, where the window picks them. */
+  longShare(depth: number): number {
+    const { N, hr, hi } = this; let lo = 0; let all = 0
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      const k = ((2 * Math.PI) / this.L) * Math.hypot(a < N / 2 ? a : a - N, b < N / 2 ? b : b - N)
+      const e = hr[a * N + b] ** 2 + hi[a * N + b] ** 2
+      all += e; if (k * depth < 3 || k * this.L < 6 * Math.PI) lo += e
+    }
+    return all > 0 ? lo / all : 0
   }
 
   private probeI = -1

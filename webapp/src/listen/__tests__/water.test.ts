@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import truth from '../../data/truth/listen_water.json'
 import c003 from '../../data/truth/c003_threshold_h20_bulk.json'
-import { BandLimiter, dominantHz, rippleK, WaterSurface, windowFor } from '../water'
+import { BandLimiter, bottomLoss, dominantHz, omegaOf, rippleK, WATER, WaterSurface, windowFor } from '../water'
+import { DEPTH, LEVEL0 } from '../defaults'
 import { ToneSource } from '../sources'
 import { landing, N_WATER } from '../caustics'
 import { WASM_BASE64 as W64 } from '../../native/water64.wasm'
@@ -95,6 +96,25 @@ describe('water equations', () => {
     expect(app.nonlinear).toBe(true)
     expect(Math.abs(app.rms / full.rms - 1)).toBeLessThan(0.02)
   })
+  it('friction at the dish floor is the c003 formula and does not touch the ripples themselves', () => {
+    const f = 60; const k = rippleK(f)
+    expect(bottomLoss(k, DEPTH)).toBeLessThan(1e-9)
+    const long = (2 * Math.PI) / 0.086                          // k sqrt(nu w/2)/sinh(2kh)
+    expect(bottomLoss(long, DEPTH)).toBeCloseTo((long * Math.sqrt((WATER.nu * omegaOf(long)) / 2)) / Math.sinh(2 * long * DEPTH), 9)
+    expect(bottomLoss(long, DEPTH)).toBeGreaterThan(2 * WATER.nu * long * long)
+  })
+  it('the first setting a user meets shows its ripples for 30 s before long waves take over', () => {
+    const f = 60; const win = windowFor(f, 48000); const dt = (2 * win.stride) / 48000
+    const w = new WaterSurface({ N: 64, L: win.L, dt, seed: 12345, ambient: 1e-7, depth: DEPTH })
+    let worst = 0
+    for (let s = 0; s < 6; s++) {
+      drive(w, Math.round(5 / dt), (t) => LEVEL0.water.tone * Math.sin(2 * Math.PI * f * t))
+      if (s > 1) worst = Math.max(worst, w.longShare(DEPTH))
+    }
+    expect(w.broken).toBe(false)
+    expect(w.render().rms).toBeGreaterThan(5e-5)
+    expect(worst).toBeLessThan(0.05)
+  }, 120000)
   it('stops with a flag instead of drawing a breaking wave', () => {
     const w = new WaterSurface({ N: 32, L: 0.05, dt: 1 / 2000, seed: 2, ambient: 1e-5 })
     drive(w, 8000, (t) => 300 * Math.sin(2 * Math.PI * 60 * t))
@@ -136,6 +156,7 @@ describe('repeatability', () => {
     expect([...b.hr]).toEqual([...a.hr]); expect([...b.pi]).toEqual([...a.pi])
     expect(a.render().rms).toBeGreaterThan(1e-5)
     expect(b.best).toEqual(a.best)
+    expect(a.best!.max * 1.002).toBeGreaterThanOrEqual(a.render().max)
   })
 })
 

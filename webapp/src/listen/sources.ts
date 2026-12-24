@@ -31,6 +31,8 @@ export class ToneSource implements SoundSource {
     if (from !== undefined) this.f = from
     this.target = this.f; this.sweep = { to, octPerS }
   }
+  /** Stay at the pitch reached so far. */
+  stopSweep(): void { this.target = this.hz; this.sweep = null }
   get hz(): number { return this.sweep ? this.f : this.target }
   pull(n: number): Float32Array {
     const out = new Float32Array(n); const g = 1 - Math.exp(-1 / (0.02 * this.fs))

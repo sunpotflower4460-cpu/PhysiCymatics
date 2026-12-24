@@ -4,7 +4,7 @@
 // FLOORS     : those of the kernels; statistics cover the last ~0.24 s.
 import { DOF_MODE, NDOF, PLATE_A, PLATE_MODES } from './modalPlate'
 import { G, ListenSand, rmsAt } from './listenSand'
-import { BandLimiter, WATER_N, WaterSurface, windowFor } from './water'
+import { BandLimiter, pairAngle, WATER_N, WaterSurface, windowFor } from './water'
 import { MAP, type FromWorker, type PlateInfo, type ToWorker, type WaterInfo } from './protocol'
 
 const post = (m: FromWorker, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr)
@@ -43,13 +43,13 @@ let depth = 0.02
 function waterInfo(w: WaterSurface): WaterInfo {
   const r = w.render(); const p = w.peaks(2)
   const visible = r.rms > 0
-  const angle = (a: number, b: number) => { const d = Math.abs(a - b); return Math.min(d, 180 - d) }
   const b = w.best
   return {
     rms: r.rms, max: r.max, slope: r.maxSlope, nonlinear: r.nonlinear,
     lambda_mm: visible && p[0] ? (2000 * Math.PI) / p[0].k : null, responseHz: w.responseHz(),
-    best: b && { t: b.t, max: b.max, lambda_mm: b.lambda_mm, pairDeg: angle(...b.deg), pairShare: b.share },
-    pairDeg: p.length > 1 ? angle(p[0].deg, p[1].deg) : null, pairShare: p.length > 1 ? p[0].share + p[1].share : null,
+    best: b && { t: b.t, rms: b.rms, max: b.max, lambda_mm: b.lambda_mm },
+    steadyS: w.steadyFrom === null ? 0 : w.t - w.steadyFrom, longShare: w.longShare(depth),
+    pairDeg: p.length > 1 ? pairAngle(p[0].deg, p[1].deg) : null, pairShare: p.length > 1 ? p[0].share + p[1].share : null,
   }
 }
 
@@ -64,7 +64,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       sand = null
       const win = windowFor(m.fTop, m.fs)
       const o = { L: win.L, dt: (2 * win.stride) / m.fs, seed: m.seed }
-      water = new WaterSurface({ ...o, N: WATER_N, ambient: 1e-7 })
+      water = new WaterSurface({ ...o, N: WATER_N, ambient: 1e-7, depth: m.depth })
       fine = new WaterSurface({ ...o, N: 2 * WATER_N })
       limiter = new BandLimiter(m.fs, m.fTop, win.stride); queue = [0]; depth = m.depth; lastInfo = 0
     } else if (m.type === 'drive') {

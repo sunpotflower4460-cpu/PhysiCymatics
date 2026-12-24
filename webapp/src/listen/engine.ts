@@ -30,6 +30,8 @@ export interface View {
 }
 export interface Status {
   playing: boolean; t: number
+  /** physics time already computed; up to ~0.25 s ahead of what is shown (t) */
+  computed: number
   /** seconds of physics per second of real time the device can deliver */
   capacity: number; muted: boolean
   alive: number; count: number; flying: number
@@ -82,7 +84,7 @@ export class ListenEngine {
   }
 
   private fresh(): Status {
-    return { playing: false, t: 0, capacity: 0, muted: false, alive: this.setup.count, count: this.setup.count,
+    return { playing: false, t: 0, computed: 0, capacity: 0, muted: false, alive: this.setup.count, count: this.setup.count,
       flying: 0, peak: 0, droppedS: 0, plate: null, water: null, broken: false, spectrum: null }
   }
 
@@ -228,7 +230,7 @@ export class ListenEngine {
     if (m.type === 'error') { this.fail(m.message); return }
     const p = this.pending.get(m.id)
     if (!p) return
-    p.busy = Math.max(p.busy, m.busyMs); p.view.t = m.t
+    p.busy = Math.max(p.busy, m.busyMs); p.view.t = m.t; this.status.computed = Math.max(this.status.computed, m.t)
     if (m.media === 'plate') {
       p.view.xy!.set(m.xy, 2 * m.start); p.view.state!.set(m.state, m.start)
       for (const v of m.state) { if (v !== 2) p.alive++; if (v === 0) p.flying++ }

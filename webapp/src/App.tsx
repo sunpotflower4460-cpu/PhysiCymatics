@@ -16,10 +16,10 @@ const RESULT_LABEL: Record<string, [string, (v: number) => string]> = {
   grains_left: ['残った砂', (v) => `${v}粒`],
   peak_at_s: ['最も揺れた時刻', (v) => `${v.toFixed(1)}秒`],
   peak_mode_hz: ['そのときのモード', (v) => `${v.toFixed(0)}Hz`],
-  peak_height_m: ['波の高さ', (v) => `${(v * 1e6).toFixed(1)}µm`],
+  peak_height_m: ['いちばん高い波', (v) => `${(v * 1e6).toFixed(1)}µm`],
   wavelength_mm: ['波の間隔', (v) => `${v.toFixed(1)}mm`],
   response_hz: ['水の揺れ(終わり)', (v) => `${v.toFixed(1)}Hz`],
-  pair_angle_deg: ['2方向の角度', (v) => `${v.toFixed(0)}°`],
+  end_angle_deg: ['2方向の角度(終わり)', (v) => `${v.toFixed(0)}°`],
   mic_dropped_s: ['聞き逃し', (v) => `${v.toFixed(1)}秒`],
 }
 
@@ -44,13 +44,14 @@ const RecordsScreen = ({ onLoad }: { onLoad: (r: RunRecord) => void }) => {
             <div className="flex justify-between gap-2 text-sm"><span className="break-all">{r.summary}</span>
               <span className="text-[11px] font-mono text-[var(--text2)] shrink-0">{new Date(r.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>
             <div className="text-[11px] text-[var(--text2)] font-mono">
-              {r.tier} {TIER_TEXT[r.tier] ?? ''}・seed {r.settings.seed}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
+              {r.tier} {TIER_TEXT[r.tier] ?? ''}・seed {r.settings.seed}{r.settings.continued_from_s !== undefined && `・${r.settings.continued_from_s.toFixed(1)}秒からの続き`}{r.changes.length > 0 && `・途中の変更 ${r.changes.length}回`}
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
               {Object.entries(r.result).filter(([k, v]) => v !== null && RESULT_LABEL[k] && !(k === 'mic_dropped_s' && !v)).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}{k === 'pair_angle_deg' && !r.result.pair_angle_settled && '（未確定）'}</dd></div>
+                <div key={k} className="flex justify-between gap-2"><dt className="text-[var(--text2)]">{RESULT_LABEL[k][0]}</dt><dd className="font-mono">{RESULT_LABEL[k][1](v as number)}{k === 'end_angle_deg' && !r.result.end_angle_settled && '（未確定）'}</dd></div>
               ))}
             </dl>
+            {(r.result.end_long_wave_share ?? 0) > 0.2 && <p className="text-[12px] text-[var(--signal)]">終わりのほうは長い波が育っていました（見る範囲の大きさに左右されるので、終わりの形は信頼できません）</p>}
             {r.result.broken === 1 && <p className="text-[12px] text-[var(--signal)]">水面の傾きが45°を超えて停止（計算の範囲外）。上の値は目安になりません</p>}
             <div className="flex gap-2 mt-1">
               <button onClick={() => onLoad(r)} className="flex-1 min-h-[40px] rounded border border-[var(--hair)] text-[13px]">この設定で始める</button>
@@ -95,6 +96,7 @@ const DisciplineScreen = () => (
       <li>板の振動は4.6kHzまでのモードで計算しています。板全体が動く分は含みません。</li>
       <li>水面には、はじめから高さ0.1µmほどの不規則なさざ波を入れています（実物の水面にもある乱れの代わり）。波が見え始める時刻や、向きの決まり方はこれに左右されます。</li>
       <li>波の向きの組み合わせは、440Hzのような細かい波で正方形になることだけ確かめてあります。低い音では「未確定」と表示します。</li>
+      <li>水を長く揺らし続けると、1つの波が2つの遅い波に分かれ、長い波が育ちます（60Hzでは強さにより10秒〜1分ほど）。見る範囲に数個しか入らない波なので、そこから先の形は信頼できません。そのときは画面と記録に出します。</li>
       <li>水は壁のない正方形の繰り返しです。皿の縁の波、しぶき、浅い水の底の影響は含みません。波の向きは、格子の都合で飛び飛びの角度になります。</li>
     </ul>
     <H>もとの理論</H>
