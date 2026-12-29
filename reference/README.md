@@ -10,6 +10,8 @@ PUT-IN / EMERGED / claim-tier / floors（正直な床）のヘッダーを付す
 | `faraday_linear.py` | c003 閾値/波長/f2 | kc・a_c(≈1.1 m/s²)・subharmonic・Liouville<1e-12・2ルート<0.1%・λ=disp(f/2) | fast |
 | `caustics.py` | c006 光線追跡 | 近軸交差深度=nR/(n-1) <0.01%、負の球面収差（周辺光線が深く交差） | fast |
 | `zhang_vinals.py` | c005 ZV方程式（線形オンセット骨組み） | 成長率が駆動で単調増加＋オラクルlinearモードにピン一致 | **slow（夜間）** |
+| `listen_plate.py` | c001モード＋c002力学を**任意の音**で駆動（webappの採点係） | 生成JSONと一致、webapp側で <1e-7 | fast（粒の軌道は slow） |
+| `listen_water.py` | c005オラクルの `rhs` を**任意の音**で駆動（webappの採点係） | 生成JSONと <2e-6、webapp側で <1e-5 | fast |
 
 ## 使い方（例）
 

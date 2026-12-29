@@ -4,9 +4,7 @@
 // from a separate plate-only run and only compared with the emergent
 // sand density afterwards.
 import { it } from 'vitest'
-// @ts-expect-error bench-only node import (runs under vitest node env)
 import { writeFileSync, mkdirSync } from 'node:fs'
-// @ts-expect-error bench-only node import (runs under vitest node env)
 import { deflateSync } from 'node:zlib'
 import { singleToneScore } from '../sequence'
 import { TransientSandSim, createTransientSim, calibratedForceN } from '../transientSand'
